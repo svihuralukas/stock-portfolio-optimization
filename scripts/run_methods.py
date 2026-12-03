@@ -7,7 +7,7 @@ Metódy (všetky s rovnakým Evaluatorom, výsledok vždy prípustný):
   * hybrid: simulované žíhanie nad množinami aktív + SLSQP pre podiely (analytický gradient).
 Rozpočty 5 000 a 20 000 ohodnotení, 20 behov s pevnými seedmi.
 
-    python scripts/run_methods.py            # ~10 min na 2 jadrách: results/m3_*.csv/.npz, tabuľka, grafy
+    python scripts/run_methods.py            # results/m3_*.csv/.npz, tabuľka, grafy
     python scripts/run_methods.py --report   # iba tabuľky a grafy z uložených výsledkov
 """
 import sys
@@ -176,21 +176,29 @@ def num(x, d=3):
 
 
 def write_latex(s):
+    """Tabuľka M3. Prvý riadok inštancie = hlavný baseline z M2 (priemer náhodných prípustných
+    portfólií). Čas behu do tabuľky nedávame, závisí od počítača (je v m3_summary.csv)."""
     short = {"náhodné prehľadávanie": "náhodné preh.", "lokálne prehľadávanie": "lokálne preh.",
              "GA": "GA", "SA+SLSQP": "SA+SLSQP"}
-    lines = [r"\begin{tabular}{@{}llrrrrrrr@{}}", r"\toprule",
-             r"Inšt. & Metóda & \multicolumn{2}{c}{Sharpe opt. (5\,000)} & \multicolumn{3}{c}{Sharpe opt. (20\,000)} & Test & Čas \\",
+    base = pd.read_csv(RES / "baselines.csv")
+    base = base[base["metóda"] == "náhodné prípustné (priemer)"].set_index("inštancia")
+    lines = [r"\begin{tabular}{@{}llrrrrrr@{}}", r"\toprule",
+             r"Inšt. & Metóda & \multicolumn{2}{c}{Sharpe opt. (5\,000)} & \multicolumn{3}{c}{Sharpe opt. (20\,000)} & Test \\",
              r"\cmidrule(lr){3-4}\cmidrule(lr){5-7}",
-             r" & & priemer $\pm$ sd & BKV & priemer $\pm$ sd & BKV & ohodn. & (20\,000) & [s] \\"]
+             r" & & priemer $\pm$ sd & BKV & priemer $\pm$ sd & BKV & ohodn. & (20\,000) \\"]
     for name in s["inštancia"].unique():
         lines.append(r"\midrule")
-        for i, m in enumerate(METHODS):
+        r = base.loc[name]
+        lines.append(f"{name} & náhodné portfóliá & \\multicolumn{{5}}{{c}}{{{num(r.train_sharpe)}\\,$\\pm$\\,"
+                     f"{num(r.train_sharpe_sd)} (baseline z M2: 10\\,000 náhodných prípustných)}} & "
+                     f"{num(r.test_sharpe, 2)}" + r"\\")
+        for m in METHODS:
             a = s[(s["inštancia"] == name) & (s["rozpočet"] == 5000) & (s["metóda"] == m)].iloc[0]
             b = s[(s["inštancia"] == name) & (s["rozpočet"] == 20000) & (s["metóda"] == m)].iloc[0]
             lines.append(
-                f"{name if i == 0 else ''} & {short[m]} & {num(a.train_mean)}\\,$\\pm$\\,{num(a.train_sd)} & "
+                f" & {short[m]} & {num(a.train_mean)}\\,$\\pm$\\,{num(a.train_sd)} & "
                 f"{a.bkv_share * 100:.0f}\\,\\% & {num(b.train_mean)}\\,$\\pm$\\,{num(b.train_sd)} & "
-                f"{b.bkv_share * 100:.0f}\\,\\% & {int(b.evals99)} & {num(b.test_mean, 2)} & {num(b.time_mean, 1)}" + r"\\")
+                f"{b.bkv_share * 100:.0f}\\,\\% & {int(b.evals99)} & {num(b.test_mean, 2)}" + r"\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (TAB / "m3.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -224,26 +232,39 @@ def plot_convergence(traces, bkv, names):
 
 
 def plot_test(runs, names):
+    """Sharpe na teste: 2x2 panely (jeden na inštanciu), box + jednotlivé behy ako body."""
     base = pd.read_csv(RES / "baselines.csv")
-    fig, axes = plt.subplots(1, len(names), figsize=(10, 3.2), sharey=False)
     part = runs[runs["rozpočet"] == BUDGETS[-1]]
-    for ax, n in zip(axes, names):
+    labels = ["náhodné\nprehľ.", "lokálne\nprehľ.", "GA", "SA+\nSLSQP"]
+    fig, axes = plt.subplots(2, 2, figsize=(9, 6.2))
+    jit = np.random.default_rng(0)
+    for ax, n in zip(axes.ravel(), names):
         d = part[part["inštancia"] == n]
         data = [d[d["metóda"] == m]["test_sharpe"].to_numpy() for m in METHODS]
-        bp = ax.boxplot(data, widths=0.6, patch_artist=True, medianprops={"color": "black"})
+        bp = ax.boxplot(data, widths=0.5, patch_artist=True, showfliers=False,
+                        medianprops={"color": "black", "lw": 1.5},
+                        whiskerprops={"color": "#555"}, capprops={"color": "#555"})
         for patch, m in zip(bp["boxes"], METHODS):
             patch.set_facecolor(COLORS[m])
+            patch.set_alpha(0.35)
+            patch.set_edgecolor(COLORS[m])
+        for k, (vals, m) in enumerate(zip(data, METHODS), start=1):
+            x = k + jit.uniform(-0.12, 0.12, len(vals))
+            ax.scatter(x, vals, s=22, color=COLORS[m], edgecolor="white", linewidth=0.6, zorder=3)
         b = base[base["inštancia"] == n].set_index("metóda")
-        ax.axhline(b.loc["náhodné prípustné (priemer)", "test_sharpe"], color="grey", ls="--", lw=1,
-                   label="náhodné prípustné (priemer)")
-        ax.axhline(b.loc["1/N všetkých 30 (mimo O3)", "test_sharpe"], color="#c0392b", ls=":", lw=1.2,
-                   label="1/N (mimo O3)")
-        ax.set_xticks(range(1, len(METHODS) + 1), ["NP", "LP", "GA", "SA"])
-        ax.set_title(n)
+        r = b.loc["náhodné prípustné (priemer)", "test_sharpe"]
+        e = b.loc["1/N všetkých 30 (mimo O3)", "test_sharpe"]
+        ax.axhline(r, color="grey", ls="--", lw=1.2, label="priemer náhodných prípustných")
+        ax.axhline(e, color="#c0392b", ls=":", lw=1.6, label="1/N (mimo O3)")
+        ax.set_xticks(range(1, len(METHODS) + 1), labels)
+        ax.set_title("ladiaca inštancia" if n == "ladiaca" else n, fontsize=12)
         ax.grid(alpha=0.3, axis="y")
-    axes[0].set_ylabel("Sharpe – test")
-    axes[-1].legend(loc="lower right", fontsize=7)
-    fig.tight_layout()
+        ax.tick_params(labelsize=10)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Sharpe na teste", fontsize=11)
+    h, l = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=2, fontsize=10, frameon=False)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(FIG / "m3_test.png", dpi=200)
     plt.close(fig)
 

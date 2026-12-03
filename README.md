@@ -23,7 +23,8 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | ladenie parametrov (len ladiaca inštancia) | `scripts/tune_methods.py`, `results/m3_tuning.csv` |
 | porovnanie s baseline, viac behov, čas, štatistické testy | `scripts/run_methods.py`, `results/m3_runs.csv`, `m3_summary.csv`, `m3_tests.csv` |
 | strop podielu 30 % vs 20 % | `scripts/experiment_cap.py`, `results/m3_cap.csv` |
-| správa: výsledky, problémy, plán do M4 | `report/main.tex`, `report/main.pdf` (časti 7–9) |
+| spätná väzba k M2: dĺžka obdobia a zoznam aktív ako vstupné parametre | `src/portfolio/instance.py` (`load_instance`, `make_instance`), `tests/test_instance.py`, `scripts/experiment_feedback.py`, `results/m3_feedback.csv` |
+| správa: metódy, výsledky, problémy, plán do M4 | `report/main.tex`, `report/main.pdf` (strany 1–3; M2 v prílohe) |
 
 ## Míľnik 2 – kde čo nájdete
 
@@ -68,14 +69,14 @@ Experimenty k diverzifikácii a práci s obmedzeniami (E1, E2; `results/e1_*.csv
 python scripts/experiment_constraints.py
 ```
 
-Míľnik 3 – ladenie metód na ladiacej inštancii (asi 2 min, `results/m3_tuning.csv`):
+Míľnik 3 – ladenie metód na ladiacej inštancii (`results/m3_tuning.csv`):
 
 ```bash
 python scripts/tune_methods.py
 ```
 
 Míľnik 3 – všetky metódy na všetkých inštanciách, 5 000 a 20 000 ohodnotení, 20 behov
-(asi 10 min na 2 jadrách; `results/m3_*.csv`, tabuľka `report/tables/m3.tex`, grafy `report/figures/m3_*.png`).
+(`results/m3_*.csv`, tabuľka `report/tables/m3.tex`, grafy `report/figures/m3_*.png`).
 S `--report` len znova vytvorí tabuľky a grafy z uložených výsledkov:
 
 ```bash
@@ -83,11 +84,22 @@ python scripts/run_methods.py
 python scripts/run_methods.py --report
 ```
 
-Míľnik 3 – strop podielu 30 % vs 20 % (asi 2 min, `results/m3_cap.csv`):
+Míľnik 3 – strop podielu 30 % vs 20 % (`results/m3_cap.csv`):
 
 ```bash
 python scripts/experiment_cap.py
 ```
+
+Míľnik 3 – reakcia na spätnú väzbu k M2: rôzna dĺžka optimalizačného obdobia (2, 3, 4 roky)
+a zoznam aktív len z ETF (`results/m3_feedback.csv`, tabuľka `report/tables/m3_feedback.tex`):
+
+```bash
+python scripts/experiment_feedback.py
+```
+
+Obdobia aj zoznam aktív sa dajú zadať ako parametre, napr.
+`load_instance("I1", train_years=(2016, 2017), test_years=(2018, 2020), universe="etf")`
+alebo `make_instance("vlastná", (2012, 2015), (2016, 2017), ["SPY", "AGG", "GLD", "MSFT", "AAPL"])`.
 
 Dáta sú uložené v `data/prices.csv` (upravené záverečné ceny z Yahoo Finance, dividendy a splity
 zahrnuté, stiahnuté 17. 11. 2026). Znova ich stiahne (Yahoo spätne prepočítava upravené ceny

@@ -4,6 +4,8 @@ Obe metódy používajú ten istý Evaluator (Sharpe na optimalizačnom období 
 ako baseline, takže ich porovnávame pri rovnakom počte ohodnotení. Výsledkom je vždy
 prípustné portfólio (O1–O5).
 """
+import warnings
+
 import numpy as np
 from scipy.optimize import minimize
 
@@ -47,11 +49,12 @@ class _Budget:
 
 
 # ======================================================================= GA
-def _crossover(a, b, inst, rng):
+def _crossover(a, b, rng):
     """Zjednotenie aktív oboch rodičov, podiely spriemerované (0 tam, kde aktívum rodič nemá).
 
-    Ak je aktív viac ako kmax, oprava ponechá kmax s najväčším podielom. Aby nevyhrávali
-    vždy spoločné aktíva (majú dvojnásobný priemer), k priemeru pridáme malý šum."""
+    Ak je aktív viac ako kmax, oprava ponechá kmax s najväčším podielom. Spoločné aktíva majú
+    zvyčajne zhruba dvojnásobný priemer, takže prežijú takmer vždy; šum ±20 % rozhoduje hlavne
+    medzi aktívami, ktoré má len jeden z rodičov."""
     child = 0.5 * (a + b)
     sel = selected(child)
     child[sel] *= rng.uniform(0.8, 1.2, sel.sum())
@@ -106,7 +109,7 @@ def genetic_algorithm(inst, budget, rng, pop_size=20, tournament=3, p_cross=0.9,
 
         while len(new) < pop_size and f.left() > 0:
             a, b = pick(), pick()
-            child = _crossover(a, b, inst, rng) if rng.random() < p_cross else a.copy()
+            child = _crossover(a, b, rng) if rng.random() < p_cross else a.copy()
             if rng.random() < p_mut:
                 child = _mutate(child, inst, rng)
             child = repair(child, inst, rng=rng)
@@ -169,18 +172,20 @@ def best_weights(S, w0, inst, f, sg, maxiter=50):
     def jac(x):
         if f.left() <= 0:
             raise _BudgetOut
-        f.f.count += 1                    # gradient je približne rovnako drahý ako ohodnotenie
+        f.f.count += 1                    # gradient rátame ako 1 ohodnotenie (reálne je asi 5–7× drahší)
         f._log()
         return -sg.grad(full(x))[S]
 
     x0 = project_capped_simplex(w0[S], inst.wmin, inst.wmax)
     x = x0
     try:
-        res = minimize(obj, x0, jac=jac, method="SLSQP",
-                       bounds=[(inst.wmin, inst.wmax)] * len(S),
-                       constraints=[{"type": "eq", "fun": lambda x: x.sum() - 1.0,
-                                     "jac": lambda x: np.ones_like(x)}],
-                       options={"maxiter": maxiter, "ftol": 1e-10})
+        with warnings.catch_warnings():   # SLSQP občas vypíše RuntimeWarning pri kroku mimo hraníc;
+            warnings.simplefilter("ignore", RuntimeWarning)   # výsledok to nemení, len zahlcuje log
+            res = minimize(obj, x0, jac=jac, method="SLSQP",
+                           bounds=[(inst.wmin, inst.wmax)] * len(S),
+                           constraints=[{"type": "eq", "fun": lambda x: x.sum() - 1.0,
+                                         "jac": lambda x: np.ones_like(x)}],
+                           options={"maxiter": maxiter, "ftol": 1e-10})
         x = res.x
     except _BudgetOut:
         pass
