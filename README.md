@@ -100,6 +100,7 @@ python scripts/experiment_feedback.py
 Obdobia aj zoznam aktív sa dajú zadať ako parametre, napr.
 `load_instance("I1", train_years=(2016, 2017), test_years=(2018, 2020), universe="etf")`
 alebo `make_instance("vlastná", (2012, 2015), (2016, 2017), ["SPY", "AGG", "GLD", "MSFT", "AAPL"])`.
+Aktívum, ktoré nemá ceny počas celého optimalizačného obdobia, je nedostupné a dostane vždy podiel 0 (O5).
 
 Dáta sú uložené v `data/prices.csv` (upravené záverečné ceny z Yahoo Finance, dividendy a splity
 zahrnuté, stiahnuté 17. 11. 2026). Znova ich stiahne (Yahoo spätne prepočítava upravené ceny

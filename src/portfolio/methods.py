@@ -131,7 +131,7 @@ class SharpeGrad:
 
     def __init__(self, inst):
         p = inst.train_prices
-        self.R = p / p[0]
+        self.R = np.nan_to_num(p / p[0])   # NaN len pri nedostupných aktívach (podiel 0), pozri Evaluator
 
     def __call__(self, w):
         v = self.R @ w
@@ -230,7 +230,8 @@ def sa_slsqp(inst, budget, rng, t0=0.01, t_end=0.001, maxiter=50, stall=300, kic
 
     Reštart pri stagnácii (doplnené v M3): keď je `stall` návrhov po sebe už v pamäti
     (okolie je celé preskúmané a žíhanie by sa točilo bez minutia rozpočtu), skočíme
-    z najlepšej množiny o `kick` náhodných krokov na ešte nenavštívenú množinu.
+    z najlepšej množiny o `kick` náhodných krokov na ešte nenavštívenú množinu. Ak ani po
+    1000 pokusoch žiadnu nenájdeme (malá inštancia, všetky množiny prezreté), skončíme skôr.
     """
     from .baselines import random_feasible
     f = _Budget(inst, budget, trace)
@@ -252,6 +253,8 @@ def sa_slsqp(inst, budget, rng, t0=0.01, t_end=0.001, maxiter=50, stall=300, kic
                     S2, _moves = _neighbor_set(S2, inst, rng)
                 if tuple(S2) not in cache:
                     break
+            else:
+                break   # nenavštívená množina sa nenašla: na malej inštancii je prezretý celý priestor
             key, old, new = tuple(S2), None, None
             restarts += 1
             hits = 0

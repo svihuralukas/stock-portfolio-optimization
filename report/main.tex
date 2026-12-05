@@ -26,7 +26,8 @@
 % Čísla v texte: results/*.csv a results/examples.txt (scripts/run_baselines.py,
 % scripts/experiment_constraints.py, scripts/examples.py). Tabuľky tables/baselines.tex a
 % tables/e2.tex generujú run_baselines.py a experiment_constraints.py.
-% M3: results/m3_*.csv (scripts/run_methods.py, tune_methods.py, experiment_cap.py), tabuľka tables/m3.tex.
+% M3: results/m3_*.csv (scripts/run_methods.py, tune_methods.py, experiment_cap.py, experiment_feedback.py),
+% tabuľky tables/m3.tex (run_methods.py) a tables/m3_feedback.tex (experiment_feedback.py).
 
 \begin{document}
 
@@ -81,7 +82,7 @@ jednoznačne lepšia (priemer 2,337 pri 20 oproti 2,307--2,312 pri 100), mutáci
 \textbf{Problém, ktorý sme našli a opravili.} Pri 20\,000 ohodnoteniach sa SA+SLSQP takmer zasekol: po nájdení
 optima boli všetci susedia už v pamäti, kroky nestáli ohodnotenie a rozpočet neubúdal (na ladiacej inštancii
 223\,000 krokov namiesto 5\,000--15\,000). Pridali sme \emph{reštart pri stagnácii}: po 300 návrhoch za sebou
-z pamäte skočíme z najlepšej množiny o 3 náhodné kroky na nenavštívenú množinu. Beh teraz trvá 4--5\,s.
+z pamäte skočíme z najlepšej množiny o 3 náhodné kroky na nenavštívenú množinu, takže rozpočet sa minie celý.
 
 \section{Prvé experimenty}
 \label{sec:exp}
@@ -126,8 +127,8 @@ najväčší rozdiel priemerov medzi GA, SA+SLSQP a lokálnym prehľadávaním 0
 pre rozumnú metódu s týmto rozpočtom ľahká -- presne ako sme čakali v M2. BKV je 0,9--4\,\% pod
 horným odhadom z E1 (úloha bez O3 a O4), čo je cena za pravidlá.
 
-\textbf{Výpočtová náročnosť.} Jedno ohodnotenie trvá vrátane réžie metódy asi 90\,µs pri náhodnom
-prehľadávaní, 140\,µs pri lokálnom, 150--180\,µs pri GA (oprava každého potomka) a 200\,µs pri SA+SLSQP
+\textbf{Výpočtová náročnosť.} Jedno ohodnotenie trvá vrátane réžie metódy asi 80--100\,µs pri náhodnom
+prehľadávaní, 120--200\,µs pri lokálnom, 140--150\,µs pri GA (oprava každého potomka) a 170--210\,µs pri SA+SLSQP
 (réžia SLSQP a drahší gradient). SA+SLSQP je teda na ohodnotenie najdrahší, no ako jediný nájde BKV
 vo všetkých behoch; k 99,9\,\% konečnej hodnoty sa GA dostane často rýchlejšie (časy sú z jedného počítača).
 
@@ -156,7 +157,7 @@ náhodné črty.
 ohodnotení, 5 behov; tabuľka~\ref{tab:fb}).\label{sec:fb}
 Obdobia aj zoznam aktív sú teraz \emph{vstupné parametre} inštancie: \texttt{load\_instance("I1",
 train\_years=(2016, 2017), universe="etf")}, prípadne \texttt{make\_instance} s ľubovoľnými obdobiami
-a aktívami (6 nových testov).
+a aktívami (8 nových testov).
 \begin{itemize}
 \item \emph{Dĺžka optimalizačného obdobia} (rovnaký test, posledné 2, 3 alebo 4 roky pred ním). Žiadna dĺžka nie je
   na teste systematicky najlepšia: 4 roky vyšli najlepšie v I1 a I3, 2 roky v I2 (Sharpe na optimalizačnom

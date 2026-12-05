@@ -104,7 +104,9 @@ class Evaluator:
 
     def __init__(self, inst, period="train"):
         p = inst.prices(period)
-        self.rel = p / p[0]          # cena_i(t) / cena_i(deň nákupu)
+        # cena_i(t) / cena_i(deň nákupu); NaN sú len v stĺpcoch nedostupných aktív (O5), tie majú
+        # vždy podiel 0 -- bez nan_to_num by však NaN * 0 = NaN pokazilo celý Sharpe
+        self.rel = np.nan_to_num(p / p[0])
         self.count = 0
 
     def __call__(self, w):

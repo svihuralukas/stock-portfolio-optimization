@@ -59,9 +59,12 @@ def random_feasible(inst, rng, max_tries=100_000):
 
 
 def random_equal(inst, rng):
-    """kmax náhodných aktív s rovnakými podielmi (z míľnika 1)."""
+    """kmax náhodných aktív s rovnakými podielmi (z míľnika 1).
+
+    Ak je dostupných aktív menej ako kmax, vezme najväčší prípustný počet."""
+    k = max(feasible_counts(inst))
     w = np.zeros(inst.n)
-    w[rng.choice(np.flatnonzero(inst.available), size=inst.kmax, replace=False)] = 1.0 / inst.kmax
+    w[rng.choice(np.flatnonzero(inst.available), size=k, replace=False)] = 1.0 / k
     return w
 
 
@@ -70,7 +73,7 @@ def top_k_sharpe(inst, k=None):
 
     Odpovedá na otázku, čo dá 'investovať do najlepších akcií podľa Sharpe'
     bez ohľadu na to, ako sa aktíva navzájom dopĺňajú."""
-    k = k or inst.kmax
+    k = k or max(feasible_counts(inst))   # = kmax, ak je dostupných aktív dosť
     p = inst.train_prices
     s = np.array([sharpe_from_values(p[:, i]) if inst.available[i] else -np.inf
                   for i in range(inst.n)])
