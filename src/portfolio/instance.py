@@ -1,4 +1,7 @@
-"""Inštancia úlohy: ceny 30 aktív v optimalizačnom a testovacom období + pravidlá portfólia."""
+"""Inštancia úlohy: ceny aktív v optimalizačnom a testovacom období + pravidlá portfólia.
+
+Obdobia aj zoznam aktív sú vstupné parametre (make_instance, load_instance).
+"""
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -14,7 +17,7 @@ PRICES_CSV = ROOT / "data" / "prices.csv"
 @dataclass(frozen=True)
 class Instance:
     name: str
-    assets: tuple             # názvy 30 aktív (prvých 15 ETF, potom 15 akcií)
+    assets: tuple             # názvy aktív (predvolene 15 ETF + 15 akcií)
     train_dates: np.ndarray   # dni optimalizačného obdobia
     train_prices: np.ndarray  # tvar (dni, aktíva)
     test_dates: np.ndarray
@@ -44,14 +47,22 @@ def _window(prices, years):
     return prices.loc[f"{start}-01-01":f"{end}-12-31"]
 
 
-def load_instance(name, prices_csv=PRICES_CSV):
-    """Načíta inštanciu podľa názvu ('ladiaca', 'I1', 'I2', 'I3')."""
-    spec = {s[0]: s for s in INSTANCES}[name]
-    _, train_years, test_years, rank_year, tuning = spec
-    assets = ETFS + STOCKS[rank_year]
-    all_prices = pd.read_csv(prices_csv, index_col=0, parse_dates=True)[assets]
+UNIVERSES = ("etf+akcie", "etf")
+
+
+def make_instance(name, train_years, test_years, assets, tuning=False, prices_csv=PRICES_CSV):
+    """Vytvorí inštanciu z ľubovoľných období a zoznamu aktív.
+
+    train_years, test_years -- dvojice rokov (od, do) vrátane, napr. (2014, 2017);
+    assets -- zoznam tickerov, ktoré sú v data/prices.csv.
+    """
+    if train_years[1] >= test_years[0]:
+        raise ValueError(f"{name}: testovacie obdobie musí začať až po optimalizačnom")
+    all_prices = pd.read_csv(prices_csv, index_col=0, parse_dates=True)[list(assets)]
     train = _window(all_prices, train_years)
     test = _window(all_prices, test_years)
+    if len(train) == 0 or len(test) == 0:
+        raise ValueError(f"{name}: pre zvolené obdobie nie sú dáta")
     available = train.notna().all().to_numpy()
     # O5 overujeme len na optimalizačnom období (to investor v čase rozhodnutia pozná).
     # Na testovacom období musí mať ceny každé dostupné aktívum, inak by simulácia nebola možná.
@@ -68,6 +79,24 @@ def load_instance(name, prices_csv=PRICES_CSV):
         available=available,
         tuning=tuning,
     )
+
+
+def load_instance(name, prices_csv=PRICES_CSV, train_years=None, test_years=None,
+                  universe="etf+akcie"):
+    """Načíta inštanciu podľa názvu ('ladiaca', 'I1', 'I2', 'I3').
+
+    Obdobia a zoznam aktív sú vstupné parametre; bez nich sa použijú hodnoty z universe.py:
+      train_years, test_years -- iné optimalizačné / testovacie obdobie, napr. train_years=(2016, 2017);
+      universe -- "etf+akcie" (15 ETF + 15 najväčších firiem, predvolené) alebo "etf" (len 15 ETF,
+                  bez výberu firiem podľa veľkosti).
+    """
+    if universe not in UNIVERSES:
+        raise ValueError(f"universe musí byť jedno z {UNIVERSES}")
+    spec = {s[0]: s for s in INSTANCES}[name]
+    _, default_train, default_test, rank_year, tuning = spec
+    assets = ETFS + STOCKS[rank_year] if universe == "etf+akcie" else list(ETFS)
+    return make_instance(name, train_years or default_train, test_years or default_test,
+                         assets, tuning, prices_csv)
 
 
 def load_all(prices_csv=PRICES_CSV):
