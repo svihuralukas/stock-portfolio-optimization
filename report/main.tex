@@ -23,216 +23,32 @@
 \setlength{\textfloatsep}{8pt}
 \setlength{\intextsep}{6pt}
 
-% Čísla v texte: results/*.csv a results/examples.txt (scripts/run_baselines.py,
-% scripts/experiment_constraints.py, scripts/examples.py). Tabuľky tables/baselines.tex a
-% tables/e2.tex generujú run_baselines.py a experiment_constraints.py.
-% M3: results/m3_*.csv (scripts/run_methods.py, tune_methods.py, experiment_cap.py, experiment_feedback.py),
-% tabuľky tables/m3.tex (run_methods.py) a tables/m3_feedback.tex (experiment_feedback.py).
+% Preklad: latexmk -xelatex main.tex (fontspec).
+% Čísla v texte pochádzajú z results/*.csv:
+%   M2: baselines.csv, e1_*.csv, e2_*.csv, examples.txt (run_baselines.py, experiment_constraints.py, examples.py)
+%   M3: m3_*.csv (run_methods.py, tune_methods.py, experiment_cap.py, experiment_feedback.py)
+%   M4: m4_*.csv (tune_m4.py, run_final.py, experiment_windows.py)
+% Tabuľky v tables/*.tex generujú tie isté skripty.
 
 \begin{document}
 
 \begin{center}
 {\Large\bfseries Variant 4A -- Výber akcií alebo indexov}\\[3pt]
-Moderné prístupy v optimalizácii, zadanie č.\,2, míľnik č.\,3\\[2pt]
-Lukáš Švihura, Dominik Keil, Ján Hrbál
+Moderné prístupy v optimalizácii, zadanie č.\,2, finálna verzia (míľnik č.\,4)\\[2pt]
+Lukáš Švihura, Dominik Keil, Ján Hrbál\\[2pt]
+{\small Kód, dáta a návod na spustenie: \url{https://github.com/svihuralukas/stock-portfolio-optimization}}
 \end{center}
 
-\textbf{Úloha (podrobne v prílohe).} Na začiatku obdobia rozdelíme 10\,000\,USD medzi 5 až 10 z 30 aktív
-(15 ETF a 15 veľkých amerických firiem), každé s podielom 5--30\,\%, a portfólio držíme bez zmien.
-Hľadáme portfólio s najvyšším Sharpeho pomerom na optimalizačnom období (4 roky) a výsledok overujeme
-na nasledujúcom testovacom období. Formulácia, model, oprava neprípustných kandidátov a baseline
-sú z M2 a pre úplnosť sú v prílohe (časti~\ref{sec:form}--\ref{sec:base}); táto správa popisuje novú prácu v M3.
-
-\textbf{Spätná väzba k M2} (pevne daný čas, skreslenie výberom 15 najväčších firiem) je zapracovaná
-v kóde aj experimentom -- časť~\ref{sec:fb}.
-
-\section{Metódy}
-\label{sec:m3}
-
-Obe metódy navrhnuté v M2 sú v \texttt{src/portfolio/methods.py}. Používajú ten istý \texttt{Evaluator}
-s počítadlom ako baseline, takže rozpočet je pre všetky metódy rovnaký, a obe vracajú vždy prípustné portfólio
-(kontroluje to \texttt{check} na konci každého behu aj unit testy).
-
-\textbf{1. Genetický algoritmus (GA) s priamou reprezentáciou a opravou} \cite{chang2000}. Jedinec je
-priamo zoznam 30 podielov. Štartovacia populácia sú náhodné prípustné portfóliá (generátor hlavného baseline).
-\emph{Kríženie} spriemeruje podiely oboch rodičov (vzniknú aktíva oboch) a vybrané podiely vynásobí
-náhodným číslom 0,8--1,2, aby oprava pri viac ako 10 aktívach nevyberala vždy len spoločné aktíva.
-\emph{Mutácia} s rovnakou pravdepodobnosťou vymení aktívum (nové prevezme podiel starého), presunie 0--10\,\%
-medzi dvoma vybranými aktívami alebo aktívum pridá (s podielom 5\,\%) či odoberie. Po každom krížení a mutácii
-nasleduje oprava z časti~\ref{sec:impl}. Výber turnajom (3), 2 najlepší jedinci prechádzajú bez zmeny,
-koniec po vyčerpaní rozpočtu.
-
-\textbf{2. Hybrid SA+SLSQP} (simulované žíhanie pre výber aktív, gradientová metóda pre podiely).
-Žíhanie prechádza len množinami 5--10 aktív; sused vznikne výmenou, pridaním alebo odobratím jedného aktíva.
-Hodnota množiny je Sharpe pri najlepších podieloch, ktoré nájde SLSQP (\texttt{scipy}) s podmienkami
-súčet 100\,\% a 5--30\,\% na aktívum. Toto je jediná metóda, ktorá využíva \emph{white-box}: Sharpe vieme derivovať podľa podielov
-presne (vzorec je v kóde, overený voči numerickej derivácii s~relatívnou chybou $3\cdot10^{-9}$),
-takže SLSQP konverguje za pár iterácií. Do rozpočtu započítavame každé volanie funkcie
-aj gradientu (gradient počítame ako jedno ohodnotenie, hoci trvá asi 5- až 7-krát dlhšie; preto porovnávame aj čas, pozri výpočtovú náročnosť),
-na jednu množinu padne priemerne
-10--25 ohodnotení. SLSQP štartuje z podielov aktuálneho riešenia (nové aktívum dostane podiel odobratého),
-už videné množiny si pamätáme. Teplota klesá geometricky z 0,01 na 0,001 podľa minutého rozpočtu.
-
-\textbf{Ladenie} (len na ladiacej inštancii, 5\,000 ohodnotení, 8 behov, \texttt{scripts/tune\_methods.py}).
-GA: veľkosť populácie 20/50/100 $\times$ pravdepodobnosť mutácie 0,4/0,7/1,0. Menšia populácia bola
-jednoznačne lepšia (priemer 2,337 pri 20 oproti 2,307--2,312 pri 100), mutácia mala malý vplyv; zvolili sme
-20 a 0,4. SA+SLSQP: počiatočná teplota 0,01/0,05/0,2 $\times$ max. 20/50 iterácií SLSQP -- všetkých
-6 nastavení dalo prakticky rovnaký výsledok (2,3386--2,3389), zvolili sme 0,01 a 50.
-
-\textbf{Problém, ktorý sme našli a opravili.} Pri 20\,000 ohodnoteniach sa SA+SLSQP takmer zasekol: po nájdení
-optima boli všetci susedia už v pamäti, kroky nestáli ohodnotenie a rozpočet neubúdal (na ladiacej inštancii
-223\,000 krokov namiesto 5\,000--15\,000). Pridali sme \emph{reštart pri stagnácii}: po 300 návrhoch za sebou
-z pamäte skočíme z najlepšej množiny o 3 náhodné kroky na nenavštívenú množinu, takže rozpočet sa minie celý.
-
-\section{Prvé experimenty}
-\label{sec:exp}
-
-\textbf{Nastavenie.} Štyri metódy (náhodné a lokálne prehľadávanie z M2, GA, SA+SLSQP) na všetkých
-štyroch inštanciách, rozpočet 5\,000 a 20\,000 ohodnotení, 20 behov s pevnými seedmi
-(\texttt{scripts/run\_methods.py}). Všetkých 640 výsledkov prešlo kontrolou
-O1--O5. Keďže nepoznáme skutočné optimum, porovnávame s \emph{najlepšou známou hodnotou} (BKV) --
-najvyšším Sharpe zo všetkých behov všetkých metód na danej inštancii. Beh „našiel BKV“, ak je od nej
-bližšie ako 0,001\,\%. Behy rôznych metód sú nezávislé, preto namiesto párového Wilcoxonovho testu
-z plánu v M2 používame jeho nepárovú verziu (Mannov--Whitneyho test).
-
-\begin{table}[!ht]
-\centering\footnotesize
-\caption{Výsledky 20 behov. Sharpe na optimalizačnom období (priemer $\pm$ smerodajná odchýlka cez behy),
-BKV = podiel behov, ktoré našli najlepšiu známu hodnotu, ohodn. = medián počtu ohodnotení, po ktorom
-beh dosiahol 99,9\,\% svojej konečnej hodnoty, Test = priemerný Sharpe na testovacom období. Prvý riadok inštancie je hlavný baseline z M2.}
-\label{tab:m3}
-\setlength{\tabcolsep}{3.5pt}
-\input{tables/m3.tex}
-\end{table}
-
-\textbf{Kvalita riešení} (tabuľka~\ref{tab:m3}).
-\begin{itemize}
-\item \textbf{Proti hlavnému baseline} majú všetky metódy 1,7- až 2,5-krát vyšší Sharpe na optimalizačnom
-  období; na teste sú lepšie na troch inštanciách, na I2 výrazne horšie ($-$0,07 vs 0,69).
-\item \textbf{SA+SLSQP} našiel BKV vo \emph{všetkých} 160 behoch, aj s rozpočtom 5\,000. Všetky behy
-  skončili v tom istom portfóliu, takže metóda je veľmi stabilná. Na 5\,000 ohodnoteniach je
-  štatisticky významne lepší ako GA aj lokálne prehľadávanie na všetkých inštanciách vrátane ladiacej,
-  na ktorej sme metódy ladili ($p<10^{-6}$).
-\item \textbf{GA} je pri 5\,000 ohodnoteniach v priemere 0,01--0,08\,\% od BKV; proti lokálnemu
-  prehľadávaniu je lepší na ladiacej a I1 (na I1 0,01 vs 0,50\,\% od BKV), na I2 a I3 mierne horší.
-  Pri 20\,000 je do 0,006\,\% od BKV, no presne ju nájde len v 25--100\,\% behov: dolaďovanie podielov
-  náhodnými presunmi je pomalé.
-\item \textbf{Lokálne prehľadávanie} (baseline) je pri 20\,000 tiež skoro vždy v BKV, s výnimkou I1
-  (priemerne 0,15\,\% od BKV, len 10\,\% behov v BKV). Náhodné prehľadávanie zostáva 5--12\,\% pod BKV.
-\item Na 99,9\,\% konečnej hodnoty sa GA aj SA+SLSQP dostanú za 1\,300--3\,700 ohodnotení, lokálne
-  prehľadávanie za 2\,100--5\,200 (graf konvergencie je v \texttt{report/figures/m3\_convergence.png}).
-\end{itemize}
-\textbf{Rozdiely sú štatisticky významné, ale prakticky zanedbateľné.} Pri 20\,000 ohodnoteniach je
-najväčší rozdiel priemerov medzi GA, SA+SLSQP a lokálnym prehľadávaním 0,003 Sharpe (I1). Úloha s 30 aktívami je
-pre rozumnú metódu s týmto rozpočtom ľahká -- presne ako sme čakali v M2. BKV je 0,9--4\,\% pod
-horným odhadom z E1 (úloha bez O3 a O4), čo je cena za pravidlá.
-
-\textbf{Výpočtová náročnosť.} Jedno ohodnotenie trvá vrátane réžie metódy asi 80--100\,µs pri náhodnom
-prehľadávaní, 120--200\,µs pri lokálnom, 140--150\,µs pri GA (oprava každého potomka) a 170--210\,µs pri SA+SLSQP
-(réžia SLSQP a drahší gradient). SA+SLSQP je teda na ohodnotenie najdrahší, no ako jediný nájde BKV
-vo všetkých behoch; k 99,9\,\% konečnej hodnoty sa GA dostane často rýchlejšie (časy sú z jedného počítača).
-
-\begin{figure}[!ht]
-\centering
-\includegraphics[width=0.56\textwidth]{figures/m3_test.png}
-\caption{Sharpe na testovacom období, 20 behov každej metódy s 20\,000 ohodnoteniami (bod = jeden beh,
-box = kvartily, čierna čiara = medián). Lokálne prehľadávanie, GA a SA+SLSQP končia takmer vždy v tom istom
-portfóliu, preto sú ich body na jednej úrovni. Vodorovné čiary: priemer náhodných prípustných portfólií
-a 1/N (porušuje O3, len referencia).}
-\label{fig:m3test}
-\end{figure}
-
-\textbf{Výsledky na teste} (obr.~\ref{fig:m3test}). Keďže GA, SA+SLSQP aj lokálne prehľadávanie končia
-v rovnakom alebo takmer rovnakom portfóliu, majú aj takmer rovnaký výsledok na teste. Oproti
-baseline z M2 sa teda nič nemení: v I1 je optimalizované portfólio na teste výrazne lepšie ako
-priemer náhodných portfólií aj 1/N (Sharpe 1,27 vs 0,56 a 0,59), v I3 tiež (1,76 vs 1,45 a 1,64),
-v ladiacej je na úrovni 1/N a v I2 je horšie (\,$-0{,}07$ vs 0,69). Optimum v I2 sú najmä dlhopisy
-a zlato (AGG 23, TLT 30, GLD 23\,\%), ktoré v roku 2022 prudko klesli. Zaujímavé je, že
-\emph{horšie optimalizujúce} náhodné prehľadávanie má na teste v troch inštanciách zo štyroch vyšší
-priemerný Sharpe (napr. I2: 0,20 vs $-0{,}07$, I3: 1,88 vs 1,76) -- typický prejav preučenia
-na optimalizačnom období \cite{michaud1989}: čím presnejšie trafíme minulosť, tým viac stavíme na jej
-náhodné črty.
-
-\textbf{Reakcia na spätnú väzbu k M2} (\texttt{scripts/experiment\_feedback.py}, SA+SLSQP, 20\,000
-ohodnotení, 5 behov; tabuľka~\ref{tab:fb}).\label{sec:fb}
-Obdobia aj zoznam aktív sú teraz \emph{vstupné parametre} inštancie: \texttt{load\_instance("I1",
-train\_years=(2016, 2017), universe="etf")}, prípadne \texttt{make\_instance} s ľubovoľnými obdobiami
-a aktívami (8 nových testov).
-\begin{itemize}
-\item \emph{Dĺžka optimalizačného obdobia} (rovnaký test, posledné 2, 3 alebo 4 roky pred ním). Žiadna dĺžka nie je
-  na teste systematicky najlepšia: 4 roky vyšli najlepšie v I1 a I3, 2 roky v I2 (Sharpe na optimalizačnom
-  období sa pri rôznej dĺžke nedá priamo porovnať). Test sa podľa dĺžky mení až o 0,6
-  Sharpe, teda viac ako medzi metódami -- dĺžka je dôležitý parameter, ktorý v M4 vyhodnotíme na viacerých oknách.
-\item \emph{Skreslenie výberom firiem.} Bez 15 najväčších firiem (len 15 ETF) je Sharpe na optimalizačnom
-  období nižší všade, na teste však vyšší v I2 a I3 a nižší v I1. Firmy tvoria 24--65\,\% optimálneho
-  portfólia v hodnotiacich inštanciách a menia výsledok na teste o 0,13--0,15 Sharpe. Výber firiem teda
-  výsledky ovplyvňuje, preto v M4 použijeme väčší zoznam (plán, bod~1).
-\end{itemize}
-
-\begin{table}[!ht]
-\centering\footnotesize
-\caption{Reakcia na spätnú väzbu k M2: priemerný Sharpe SA+SLSQP na optimalizačnom (opt.) a testovacom období.}
-\label{tab:fb}
-\setlength{\tabcolsep}{4pt}
-\input{tables/m3_feedback.tex}
-\end{table}
-
-\textbf{Strop podielu 30\,\% vs 20\,\%} (sľúbené v M2, \texttt{scripts/experiment\_cap.py}, SA+SLSQP,
-20\,000 ohodnotení, 5 behov). Strop 20\,\% zníži Sharpe na optimalizačnom období o 0,9--3,0\,\%,
-portfólio je rozloženejšie ($N_\text{eff}$ 5,6--6,3 namiesto 4,1--5,0) a na teste je Sharpe vyšší
-v troch inštanciách zo štyroch (ladiaca 1,02 vs 0,91, I1 1,29 vs 1,27, I3 1,87 vs 1,76; I2 $-0{,}07$
-v oboch prípadoch). To naznačuje (na troch inštanciách nedokazuje), že prísnejšie pravidlo chráni pred preučením.
-
-\section{Zhodnotenie a plán do finálnej verzie}
-\label{sec:plan}
-
-\textbf{Hodia sa metódy na úlohu?} Áno, obe vždy vrátia prípustné portfólio a dostanú sa k BKV.
-SA+SLSQP sa hodí najlepšie: delenie na výber (kombinatorický) a podiely (spojité, cez gradient) zodpovedá
-štruktúre úlohy. GA je univerzálnejší (netreba gradient), no podiely dolaďuje pomaly.
-
-\textbf{Aktuálne problémy.}
-\begin{itemize}
-\item \emph{Úloha je príliš ľahká na porovnanie metód}: pri 20\,000 ohodnoteniach skončia v optime aj baseline.
-\item \emph{Preučenie}: lepšia optimalizácia neznamená lepší výsledok na teste, v I2 je optimum na teste
-  horšie ako náhodné portfólio.
-\item \emph{GA pomaly dolaďuje podiely}; \emph{SA+SLSQP} sa bez reštartu zasekával (opravené). Neprípustné
-  ani nestabilné výsledky sme nepozorovali (rozptyl GA a SA+SLSQP pri 20\,000 pod 0,001 Sharpe).
-\end{itemize}
-
-\textbf{Plán do M4.}
-\begin{enumerate}
-\item \textbf{Väčšia úloha}: 60 aktív (15 ETF + 45 firiem, nie len najväčšie) pri rovnakých pravidlách
-  a menšie rozpočty (500--2\,000), aby sa ukázali rozdiely. Kód to podporuje (\texttt{make\_instance}); pozor na survivorship bias.
-\item \textbf{GA + SLSQP}: podiely najlepšieho jedinca doladiť rovnakým SLSQP ako v hybride.
-\item \textbf{Proti preučeniu}: strop 20\,\% ako pravidlo, robustnejší odhad (Sharpe z viacerých podobdobí)
-  a hodnotenie na viacerých posunutých oknách a dĺžkach obdobia, aby závery nestáli na roku 2022.
-\item Citlivosť GA a SA+SLSQP na parametre aj na hodnotiacich inštanciách; v GA nehodnotiť znova kópiu rodiča.
-\end{enumerate}
-Metódy nemeníme (fungujú); meníme úlohu a hodnotenie. \textbf{Obmedzenia záverov:} tri prekrývajúce sa
-hodnotiace inštancie, závislosť od diania na trhu (rok 2022), Sharpe bez bezrizikovej sadzby, bez poplatkov a daní.
-
-{\scriptsize
-\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
-\bibitem{chang2000} T.-J. Chang, N. Meade, J.\,E. Beasley, Y.\,M. Sharaiha. Heuristics for cardinality
-  constrained portfolio optimisation. \emph{Computers \& Operations Research} 27 (2000), 1271--1302.
-\bibitem{demiguel2009} V. DeMiguel, L. Garlappi, R. Uppal. Optimal versus naive diversification: How
-  inefficient is the 1/N portfolio strategy? \emph{The Review of Financial Studies} 22(5) (2009), 1915--1953.
-\bibitem{michaud1989} R.\,O. Michaud. The Markowitz optimization enigma: Is „optimized“ optimal?
-  \emph{Financial Analysts Journal} 45(1) (1989), 31--42.
-\end{thebibliography}}
-
-\clearpage
-\appendix
-\renewcommand{\thetable}{P\arabic{table}}
-\renewcommand{\thefigure}{P\arabic{figure}}
-\setcounter{table}{0}\setcounter{figure}{0}
-\begin{center}{\Large\bfseries Príloha: formulácia, model a baseline (z M2)}\end{center}
-
-\textbf{Spätná väzba k M1} je zapracovaná priamo v texte: kandidát je už len vektor podielov; doplnili sme,
-prečo povoľujeme časti akcií a prečo prípustné riešenie vždy existuje (časť~\ref{sec:form}); bez pravidiel
-O3, O4 optimalizácia nedá všetko do jedného aktíva, ale portfólio silno sústredí (E1); oprava aj penalizácia
-sú implementované a porovnané (E2, časť~\ref{sec:div}); hlavný baseline je priemer 10\,000 náhodných
-portfólií (časť~\ref{sec:base}); diverzifikáciu meriame efektívnym počtom aktív, ktorý od výnosu nezávisí.
+\textbf{Zhrnutie.} Na začiatku obdobia rozdelíme 10\,000\,USD medzi 5 až 10 z 30 aktív (15 ETF a 15 veľkých
+amerických firiem), každé s podielom 5--30\,\%, a portfólio držíme bez zmien. Maximalizujeme Sharpeho pomer
+na optimalizačnom období a výsledok overujeme na nasledujúcom testovacom období, ktoré metódy nevidia.
+Porovnávame dva baseline (náhodné a lokálne prehľadávanie) s tromi vlastnými prístupmi: genetickým
+algoritmom (GA), GA s doladením podielov gradientovou metódou (GA+SLSQP) a hybridom simulovaného žíhania
+so SLSQP (SA+SLSQP). Pri malom rozpočte (500--1\,000 ohodnotení) je najlepší GA+SLSQP, pri 5\,000
+ohodnoteniach SA+SLSQP, ktorý vtedy nájde najlepšie známe riešenie takmer v každom behu; baseline sú
+vždy najhoršie. Lepšia optimalizácia na minulosti však nezaručuje lepší výsledok v budúcnosti: na 7
+posuvných oknách prekoná optimalizované portfólio rovnomerné rozdelenie 1/N len v 3--4 prípadoch,
+pomáha mu prísnejší strop podielu (20\,\% namiesto 30\,\%).
 
 \section{Úloha a jej formulácia}
 \label{sec:form}
@@ -240,23 +56,24 @@ portfólií (časť~\ref{sec:base}); diverzifikáciu meriame efektívnym počtom
 Na začiatku obdobia jednorazovo rozdelíme 10\,000\,USD medzi niekoľko akcií a indexových fondov (ETF),
 portfólio potom bez zmien držíme a na konci ho predáme. Rozhodujeme, do ktorých aktív investovať
 a koľko do každého, aby malo portfólio čo najlepší pomer výnosu a rizika. Historické dáta delíme na
-\textbf{optimalizačné obdobie} (4 roky), na ktorom hľadáme portfólio, a nasledujúce \textbf{testovacie
-obdobie} (3 roky, pri I3 dva, lebo dáta končia rokom 2025), ktoré algoritmus nikdy nevidí -- tak ako investor nepozná budúce ceny. Dĺžky oboch období sú
-\emph{vstupné parametre} inštancie, nie pevná súčasť modelu (vplyv dĺžky: časť~\ref{sec:fb}). Nastavenia
-metód a rozhodnutia o formulácii robíme na samostatnej ladiacej inštancii.
+\textbf{optimalizačné obdobie}, na ktorom hľadáme portfólio, a nasledujúce \textbf{testovacie obdobie},
+ktoré algoritmus nikdy nevidí -- tak ako investor nepozná budúce ceny. Dĺžky oboch období aj zoznam aktív
+sú \emph{vstupné parametre} inštancie, nie pevná súčasť modelu. Nastavenia metód a rozhodnutia
+o formulácii robíme na samostatnej ladiacej inštancii.
 
 \textbf{Vstupy.} 30 aktív: 15 ETF a 15 najväčších amerických firiem podľa veľkosti \emph{na začiatku}
-obdobia (nie dnes, inak by sme vyberali len firmy, o ktorých vieme, že uspeli). Aj výber podľa
-veľkosti je skreslenie; zoznam aktív je preto vstupný parameter, jeho vplyv meriame v časti~\ref{sec:fb}
-a väčší zoznam je v pláne do M4. Denné ceny z Yahoo Finance
-2010--2025; rozpočet 10\,000\,USD. Dividendy sú zahrnuté v cenách (ako keby sme ich hneď znova
-investovali). Transakčné poplatky nezapočítavame (mnohí brokeri obchodujú bez poplatkov, ročný poplatok ETF
-je už v jeho cene a pri jednorazovom nákupe je ich vplyv malý), dane neuvažujeme. Povoľujeme nákup častí akcií -- najmenší podiel
-5\,\% je 500\,USD, kým napr. akcia Amazonu stála začiatkom roka 2020 asi 1\,900\,USD.
+obdobia (nie dnes, inak by sme vyberali len firmy, o ktorých vieme, že uspeli). Denné ceny z Yahoo Finance
+2010--2025; rozpočet 10\,000\,USD.
 
-\textbf{Kandidát} je zoznam 30 podielov, jeden pre každé aktívum (0,30 = 30\,\% rozpočtu, 0 = aktívum nekúpime).
+\textbf{Poplatky, dividendy, dane.} Dividendy sú zahrnuté v upravených cenách (ako keby sme ich hneď znova
+investovali do toho istého aktíva). Transakčné poplatky nezapočítavame: mnohí brokeri obchodujú akcie a ETF
+bez poplatku, ročný poplatok ETF je už v jeho cene a pri jednorazovom nákupe a predaji by znížili výsledok
+všetkých metód takmer rovnako. Dane neuvažujeme. Povoľujeme nákup častí akcií -- najmenší podiel 5\,\% je
+500\,USD, kým napr. akcia Amazonu stála začiatkom roka 2020 asi 1\,900\,USD.
+
+\textbf{Kandidát} je zoznam 30 podielov $w_i$, jeden pre každé aktívum (0,30 = 30\,\% rozpočtu, 0 = aktívum nekúpime).
 Z hodnoty portfólia $V(t)$ v deň $t$ počítame denný výnos $r(t)=V(t)/V(t-1)-1$.
-\textbf{Ohodnotenie} je Sharpeho pomer na optimalizačnom období (maximalizujeme):
+\textbf{Ohodnotenie} je Sharpeho pomer na optimalizačnom období (\textbf{maximalizujeme}):
 \[
   V(t)=10\,000\cdot\sum_{i}w_i\cdot\frac{\text{cena}_i(t)}{\text{cena}_i(\text{deň nákupu})},
   \qquad
@@ -272,15 +89,19 @@ každý výsledok overujeme na teste a uvádzame tam aj ročný výnos, kolísan
 \item súčet podielov je presne 100\,\% (nepožičiavame si ani nenechávame hotovosť);
 \item žiadny podiel nie je záporný (žiadny predaj nakrátko);
 \item vybraných (nenulových) aktív je 5 až 10;
-\item každé vybrané aktívum má podiel od 5\,\% do 30\,\%;
+\item každé vybrané aktívum má podiel od 5\,\% do 30\,\% (strop $u=30\,\%$; v časti~\ref{sec:over} skúšame aj 20\,\%);
 \item aktívum bez cien počas optimalizačného obdobia má podiel 0.
 \end{enumerate}
-Podiel je teda buď 0, alebo ľubovoľné číslo od 5\,\% do 30\,\%.
+Podiel je teda buď 0, alebo ľubovoľné číslo od 5\,\% do 30\,\% (tzv. semi-spojitá premenná).
 
 \textbf{Prípustné riešenie vždy existuje.} Pri $K$ vybraných aktívach môže byť súčet ich podielov od
 $K\cdot5\,\%$ do $K\cdot30\,\%$, pre $K=5$ teda 25--150\,\% a pre $K=10$ 50--300\,\%. 100\,\% leží v tomto
 rozsahu pre každé $K$ od 5 do 10, takže \emph{akýkoľvek} výber 5 až 10 aktív sa dá doplniť podielmi na
 prípustné portfólio. Na tom stojí oprava v časti~\ref{sec:impl}.
+
+\textbf{Veľkosť priestoru.} Výberov 5 až 10 aktív z 30 je asi 53 miliónov a pri každom je nekonečne veľa
+rozdelení podielov; úplné prehľadanie nie je možné. Optimalizácia portfólia s obmedzeným počtom aktív
+(cardinality constraint) je NP-ťažká \cite{chang2000}.
 
 \textbf{Diverzifikácia.} Rozloženie portfólia meriame \emph{efektívnym počtom aktív}
 $N_\text{eff}=1/\sum_i w_i^2$. Od výnosov nezávisí: 10 aktív po 10\,\% dá 10, jedno aktívum 1,
@@ -303,47 +124,66 @@ s obmedzeniami & áno & náhodný kandidát O1--O5 takmer nikdy nesplní (časť
 jedno- / viackriteriálna & jednokriteriálna & výnos a riziko idú proti sebe, Sharpe ich spája do jedného čísla \\
 deterministická / stochastická & deterministická & na rovnakých historických dátach (optimalizačných aj testovacích) má kandidát vždy rovnaké hodnotenie \\
 statická / dynamická & statická & rozhodujeme raz, portfólio počas držby nemeníme \\
-prístup k hodnoteniu & white-box (len hybrid) & vzorec poznáme, ale o white-box ide, až keď ho metóda využíva: SA+SLSQP počíta deriváciu Sharpe podľa podielov; GA a baseline ho používajú ako black-box (časť~\ref{sec:m3}) \\
+prístup k hodnoteniu & white-box (využíva ho SA+SLSQP a GA+SLSQP) & vzorec poznáme; o white-box ide, až keď ho metóda využíva: SLSQP počíta deriváciu Sharpe podľa podielov presne; GA a baseline ho používajú ako black-box (časť~\ref{sec:methods}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\textbf{Alternatívne formulácie} (podrobne v M1): \emph{dynamická} -- portfólio upravujeme každý štvrťrok podľa
+dovtedy známych cien, kandidátom je pravidlo prestavby a pribudnú poplatky za zmeny; \emph{viackriteriálna} --
+výnos a kolísanie zvlášť, hľadáme Pareto front; \emph{stochastická} -- hodnotíme cez náhodne pozmenené
+priebehy cien; \emph{celočíselná} -- len celé kusy akcií; \emph{iba výber aktív} s rovnakými podielmi.
+
 \section{Dáta a inštancie}
+\label{sec:data}
 
 Denné upravené ceny (Yahoo Finance, 2010--2025) stiahne skript \texttt{fetch\_data.py}; pre zopakovateľnosť
 sú uložené v \texttt{data/prices.csv}. Skontrolovali sme medzery a skoky: jediné denné
 zmeny nad 25\,\% sú skutočné pohyby akcie Meta, odčlenenia firiem (GE 2023, AT\&T 2022) sú v cenách
 zohľadnené. Každá inštancia má 15 rovnakých ETF (akcie USA, Európy, Japonska a rozvíjajúcich sa trhov,
-dlhopisy, zlato, nehnuteľnosti, 5 sektorov) a 15 najväčších amerických firiem ku koncu roka pred
+dlhopisy, zlato, nehnuteľnosti, 5 sektorov) a firmy z rebríčka najväčších amerických firiem ku koncu roka pred
 optimalizačným obdobím (tabuľka~\ref{tab:inst}). Ladiaca inštancia používa len dáta do roku 2017,
-testovacie obdobia ostatných začínajú v roku 2018, takže ladenie a vyhodnotenie sa neprekrývajú.
+všetky testovacie obdobia, na ktorých hodnotíme, začínajú v roku 2018, takže ladenie a vyhodnotenie sa
+neprekrývajú. Hodnotiace inštancie sa navzájom prekrývajú (optimalizačné obdobie jednej obsahuje test inej),
+to však nevadí, lebo každú vyhodnocujeme samostatne.
 
 \begin{table}[!ht]
 \centering\small
 \caption{Inštancie. Ladiacu používame len na nastavenie metód a rozhodnutia o formulácii.}
 \label{tab:inst}
-\begin{tabularx}{\textwidth}{@{}lllL@{}}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}llllL@{}}
 \toprule
-Inštancia & Optimalizácia & Test & Akcie (15 najväčších firiem k 31.\,12. roka pred optimalizáciou) \\
+Inštancia & Optimalizácia & Test & Aktív & Firmy (najväčšie americké firmy k 31.\,12. roka pred optimalizáciou) \\
 \midrule
-ladiaca & 2011--2014 & 2015--2017 & XOM, AAPL, MSFT, BRK-B, GE, WMT, GOOGL, CVX, IBM, PG, JNJ, T, JPM, WFC, KO \\
-I1 & 2014--2017 & 2018--2020 & AAPL, XOM, GOOGL, MSFT, BRK-B, GE, JNJ, WMT, CVX, WFC, JPM, PG, IBM, VZ, PFE \\
-I2 & 2017--2020 & 2021--2023 & AAPL, GOOGL, MSFT, BRK-B, AMZN, XOM, META, JNJ, JPM, WFC, GE, T, PG, BAC, CVX \\
-I3 & 2020--2023 & 2024--2025 & AAPL, MSFT, GOOGL, AMZN, META, BRK-B, JPM, V, JNJ, WMT, BAC, PG, MA, XOM, T \\
+ladiaca & 2011--2014 & 2015--2017 & 30 & XOM, AAPL, MSFT, BRK-B, GE, WMT, GOOGL, CVX, IBM, PG, JNJ, T, JPM, WFC, KO \\
+I1 & 2014--2017 & 2018--2020 & 30 & AAPL, XOM, GOOGL, MSFT, BRK-B, GE, JNJ, WMT, CVX, WFC, JPM, PG, IBM, VZ, PFE \\
+I2 & 2017--2020 & 2021--2023 & 30 & AAPL, GOOGL, MSFT, BRK-B, AMZN, XOM, META, JNJ, JPM, WFC, GE, T, PG, BAC, CVX \\
+I3 & 2020--2023 & 2024--2025 & 30 & AAPL, MSFT, GOOGL, AMZN, META, BRK-B, JPM, V, JNJ, WMT, BAC, PG, MA, XOM, T \\
+I3-veľká & 2020--2023 & 2024--2025 & 37 & všetkých 22 firiem z rebríčkov 2010, 2013, 2016 a 2019 \\
+okná (7$\times$3) & 2, 3 alebo 4 roky & 2 roky, od 2018 do 2024 & 30 & najnovší rebríček pred začiatkom optimalizácie \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\section{Implementácia modelu}
+\textbf{Väčšia inštancia I3-veľká} má obdobia ako I3, ale 37 aktív: 15 ETF a všetky firmy, ktoré boli
+v niektorom z našich rebríčkov 2010--2019. Všetky rebríčky vznikli pred začiatkom optimalizačného obdobia
+(2020), takže zoznam nepoužíva budúce informácie, a obsahuje aj firmy, ktoré z rebríčka neskôr vypadli
+(GE, IBM, KO, \dots), čo zmenšuje skreslenie výberom víťazov. Priestor výberov je asi 10-krát väčší ako pri 30 aktívach.
+
+\textbf{Posuvné okná} slúžia na posúdenie preučenia (časť~\ref{sec:over}): 7 testovacích období po 2 roky
+(2018--19, 2019--20, \dots, 2024--25), pred každým optimalizačné obdobie dlhé 2, 3 alebo 4 roky.
+
+\section{Implementácia a overenie modelu}
 \label{sec:impl}
 
 Kód je v Pythone (\texttt{numpy}, \texttt{pandas}, \texttt{scipy}), spúšťanie popisuje \texttt{README.md}.
 \texttt{instance.py} načíta inštanciu (aktíva, tabuľky cien pre obe obdobia, dostupnosť aktív, pravidlá).
 V \texttt{model.py} funkcia \texttt{check} vráti zoznam porušených pravidiel
 (napr. \texttt{O3 počet aktív 2 mimo [5, 10]}) a \texttt{evaluate} spočíta Sharpe, ročný výnos,
-kolísanie, najväčší prepad, konečnú sumu a $N_\text{eff}$; rýchla verzia na optimalizáciu počíta aj
-počet ohodnotení. \texttt{repair.py} obsahuje opravu, dekóder
-skóre a penalizáciu, \texttt{baselines.py} baseline.
+kolísanie, najväčší prepad, konečnú sumu a $N_\text{eff}$; rýchla verzia \texttt{Evaluator}, ktorú používajú
+všetky metódy, počíta aj počet ohodnotení. \texttt{repair.py} obsahuje opravu, dekóder
+skóre a penalizáciu, \texttt{baselines.py} baseline a \texttt{methods.py} vlastné metódy.
 
 \textbf{Oprava} zmení ľubovoľný zoznam 30 čísel na prípustné portfólio v troch krokoch:
 \begin{enumerate}
@@ -361,33 +201,29 @@ na 5\,\% a chýbajúce percentá rovnomerne uberie ostatným.
 
 \textbf{Dekóder skóre} umožní použiť algoritmy pre reálne čísla: kandidát v algoritme je 30 čísel od 0 do 1.
 Vybrané sú aktíva so skóre nad 0,5, ich počet sa upraví na 5--10 podľa skóre a podiely vzniknú opravou.
-Pri náhodných skóre je nad 0,5 v priemere 15 aktív, takže dekóder v 98\,\% prípadov vyberie 10 aktív;
-menší počet musí nájsť samotný algoritmus.
+Pri náhodných skóre je nad 0,5 v priemere 15 aktív, takže dekóder v 98\,\% prípadov vyberie 10 aktív.
 
 \textbf{Penalizácia} je alternatíva k oprave. Kandidáta len prepočíta na súčet 100\,\% (O1, O2 platia vždy)
-a od Sharpeho pomeru odpočíta $\lambda\times$ miera porušenia, kde $\lambda$ je sila trestu. Miery porušenia sú dve:
-\emph{pravidlá} -- každé chýbajúce alebo prebytočné aktívum, každé vybrané nedostupné aktívum a každých
-5 percentuálnych bodov mimo rozsahu 5--30\,\% je jedna jednotka; \emph{diverzifikácia} -- o koľko je
-$N_\text{eff}$ menší ako 5, plus prekročenie podielu 30\,\%. Algoritmus si pamätá najlepšieho
+a od Sharpeho pomeru odpočíta $\lambda\times$ miera porušenia (chýbajúce či prebytočné aktívum, nedostupné
+aktívum a každých 5 percentuálnych bodov mimo 5--30\,\% je jedna jednotka). Algoritmus si pamätá najlepšieho
 \emph{prípustného} kandidáta, ktorého ohodnotil, a ten vráti; ak žiadneho nenašiel, najlepšieho opraví.
 
-\section{Overenie modelu}
-
-\textbf{Unit testy} (28, všetky prechádzajú) overujú model na ručne spočítaných príkladoch
-(4 z nich overujú metódy z M3: prípustnosť, dodržanie rozpočtu, zopakovateľnosť, gradient).
-Napr. aktívum A stojí 100, 110, 99\,USD a B 50, 50, 60\,USD; portfólio 50/50 z 1\,000\,USD
+\textbf{Overenie.} Unit testy (40, všetky prechádzajú) overujú model na ručne spočítaných príkladoch,
+napr. aktívum A stojí 100, 110, 99\,USD a B 50, 50, 60\,USD; portfólio 50/50 z 1\,000\,USD
 má hodnoty 1\,000, 1\,050 a 1\,095\,USD a model vráti presne tieto hodnoty aj zodpovedajúci Sharpe.
-Ďalej testujeme najväčší prepad, zhodu rýchlej a úplnej verzie hodnotenia, odhalenie porušenia
-každého pravidla a to, že oprava, dekóder aj generátor náhodných portfólií dajú na 2\,000
-náhodných vstupoch vždy prípustný výsledok. Príklady na skutočných dátach sú v tabuľke~\ref{tab:examples}:
-B a C majú vysoký Sharpe, ale kontrola ich správne odmietne; D porušuje len O4 a oprava z neho
-spraví najbližšie prípustné portfólio (príklad vyššie); E je referencia 1/N.
+Ďalej testujú najväčší prepad, zhodu rýchlej a úplnej verzie hodnotenia, odhalenie porušenia
+každého pravidla, prípustnosť výsledku opravy, dekódera a generátora náhodných portfólií (aj pri prísnejších
+pravidlách), a pri metódach prípustnosť výsledku, dodržanie rozpočtu, zopakovateľnosť so seedom a analytický
+gradient. Príklady na skutočných dátach sú v tabuľke~\ref{tab:examples}: B a C majú vysoký Sharpe, ale
+kontrola ich správne odmietne; D porušuje len O4 a oprava z neho spraví najbližšie prípustné portfólio;
+E je referencia 1/N.
 
 \begin{table}[!ht]
 \centering\small
 \caption{Ohodnotenie vybraných kandidátov na inštancii I1 (\texttt{scripts/examples.py}).
 Suma = hodnota z 10\,000\,USD na konci testu.}
 \label{tab:examples}
+\footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{@{}lLlrrrr@{}}
 \toprule
@@ -402,7 +238,7 @@ E & 30 aktív po 3,33\,\% & O3, O4 & 0,99 & 0,59 & 13\,171 & 30,00 \\
 \end{tabularx}
 \end{table}
 
-\section{Diverzifikácia a práca s obmedzeniami}
+\section{Práca s obmedzeniami a diverzifikácia}
 \label{sec:div}
 
 \textbf{E1 -- čo sa stane bez pravidiel O3, O4.} Hľadali sme najlepší Sharpe bez obmedzenia počtu
@@ -416,6 +252,7 @@ horný odhad pre úlohu s pravidlami (SLSQP nájde len lokálne optimum); žiadn
 \centering\small
 \caption{E1: najlepší nájdený Sharpe na optimalizačnom období bez pravidiel O3 a O4.}
 \label{tab:e1}
+\footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}llrrrrl@{}}
 \toprule
@@ -431,18 +268,13 @@ I3 & AAPL (0,89) & 0,95 & 4 & 3,02 & 48\,\% & GLD 48, AAPL 22, MSFT 20, XOM 10\,
 
 \textbf{E2 -- oprava alebo penalizácia.} Na ladiacej inštancii sme spustili ten istý algoritmus
 (lokálne prehľadávanie, 5\,000 ohodnotení, 20 behov) s rôznou prácou s pravidlami (tabuľka~\ref{tab:e2}).
-\begin{itemize}
-\item \textbf{Oprava}: vždy prípustný výsledok, žiadne ohodnotenie minuté na neprípustného kandidáta, najvyšší
-  Sharpe (2,34, o 1\,\% menej ako E1) a veľmi malý rozptyl. Strop 20\,\% dá rozloženejšie portfóliá
-  ($N_\text{eff}$ 5,8) za cenu 1\,\% Sharpe.
-\item \textbf{Penalizácia pravidiel}: pri $\lambda=0{,}01$ sa porušenie oplatí (10\,\% behov neprípustných);
-  pri $\lambda\ge0{,}1$ je výsledok prípustný, ale 6--8\,\% ohodnotení padne na neprípustných kandidátov
-  a rozptyl je asi 20-krát väčší.
-\item \textbf{Penalizácia diverzifikácie}: rozloženejšie portfóliá ($N_\text{eff}$ 5,0--5,6), mierne nižší Sharpe;
-  podobný efekt bez neprípustných ohodnotení má strop 20\,\%.
-\item \textbf{Bez O3/O4}: výsledok algoritmu bol vždy neprípustný (priemerne 3,9 aktíva); v tabuľke je
-  najlepší prípustný kandidát, na ktorého počas behu narazil.
-\end{itemize}
+\emph{Oprava} dáva vždy prípustný výsledok, žiadne ohodnotenie nepadne na neprípustného kandidáta, má najvyšší
+Sharpe a veľmi malý rozptyl. \emph{Penalizácia pravidiel} sa pri $\lambda=0{,}01$ oplatí porušiť (10\,\% behov
+neprípustných); pri $\lambda\ge0{,}1$ je výsledok prípustný, ale 6--8\,\% ohodnotení padne na neprípustných
+kandidátov a rozptyl je asi 20-krát väčší. \emph{Penalizácia diverzifikácie} dá rozloženejšie portfóliá
+($N_\text{eff}$ 5,0--5,6) s mierne nižším Sharpe; podobný efekt bez neprípustných ohodnotení má strop 20\,\%.
+\textbf{Rozhodnutie:} používame pevné pravidlá s opravou -- netreba hľadať silu trestu a celý rozpočet ide
+na prípustných kandidátov. Mieru diverzifikácie riadime pravidlami; vplyv stropu 20\,\% je v časti~\ref{sec:over}.
 
 \begin{table}[!ht]
 \centering\small
@@ -450,38 +282,33 @@ I3 & AAPL (0,89) & 0,95 & 4 & 3,02 & 48\,\% & GLD 48, AAPL 22, MSFT 20, XOM 10\,
 výsledkom; nepríp. ohodn. = podiel ohodnotení minutých na neprípustných kandidátov; $\lambda$ = sila trestu.
 Sharpe je priemer $\pm$ smerodajná odchýlka cez behy, pre odovzdané (vždy prípustné) portfólio.}
 \label{tab:e2}
+\footnotesize
 \input{tables/e2.tex}
 \end{table}
-
-\textbf{Rozhodnutie:} používame \textbf{pevné pravidlá s opravou}. Výsledok je vždy prípustný, netreba
-hľadať silu trestu a celý rozpočet ohodnotení ide na prípustných kandidátov. Mieru diverzifikácie riadime
-pravidlami (najmenší počet aktív, najväčší podiel); strop 30\,\% a 20\,\% porovnávame v časti~\ref{sec:exp}.
 
 \section{Baseline}
 \label{sec:base}
 
-Všetky baseline vracajú prípustné portfólio bez penalizácie; jedinou výnimkou je referencia 1/N.
+Všetky baseline vracajú prípustné portfólio; jedinou výnimkou je referencia 1/N.
 \begin{itemize}
 \item \textbf{Náhodné prípustné portfóliá -- priemer} (hlavný baseline): náhodne zvolíme počet aktív
   (5--10), náhodne vyberieme aktíva a náhodne im rozdelíme podiely tak, aby každý mal aspoň 5\,\%
-  a spolu dali 100\,\% (všetky takéto rozdelenia sú rovnako pravdepodobné). Ak niektorý podiel presiahne
-  30\,\%, losujeme znova, takže neprípustný kandidát nikdy nevznikne. Uvádzame priemer a odchýlku cez
-  10\,000 portfólií. Predstavuje investora, ktorý dodrží pravidlá, ale vyberá bez optimalizácie; priemer na
-  rozdiel od najlepšieho z mnohých pokusov nezávisí od šťastia ani od počtu pokusov.
-\item \textbf{10 náhodných aktív po 10\,\%}, tiež priemer cez 10\,000 -- najjednoduchšie rovnomerné
-  rozdelenie, ktoré spĺňa pravidlá (10 aktív, podiel 10\,\% je v rozsahu), preto opravu nepotrebuje.
-\item \textbf{Greedy top-10}: 10 aktív s najvyšším vlastným Sharpe, po 10\,\% (tiež vždy prípustné) --
-  „investovať do najlepších aktív“ bez ohľadu na to, ako sa navzájom dopĺňajú.
-\item \textbf{Náhodné a lokálne prehľadávanie} (5\,000 ohodnotení, 20 behov) -- porovnávacie body pre M3:
-  náhodné vráti najlepšie z 5\,000 náhodných prípustných portfólií (generátor hlavného baseline);
-  lokálne mení skóre, z ktorých dekóder urobí prípustné portfólio, a zmenu prijme, ak sa nezhorší.
-\item \textbf{1/N} -- rovnako do všetkých 30 aktív. Porušuje O3, preto ho neporovnávame s metódami,
-  uvádzame ho len ako známu referenciu výnosu a rizika \cite{demiguel2009}.
+  a spolu dali 100\,\% (všetky takéto rozdelenia sú rovnako pravdepodobné; podiel nad 30\,\% losujeme znova).
+  Uvádzame priemer cez 10\,000 portfólií. Predstavuje investora, ktorý dodrží pravidlá, ale vyberá bez
+  optimalizácie.
+\item \textbf{Náhodné prehľadávanie}: najlepšie z toľkých náhodných prípustných portfólií, koľko ohodnotení
+  dostanú ostatné metódy -- ukáže, či sú metódy lepšie ako slepé skúšanie pri rovnakom rozpočte.
+\item \textbf{Lokálne prehľadávanie}: mení skóre, z ktorých dekóder urobí prípustné portfólio, a zmenu
+  prijme, ak sa nezhorší -- najjednoduchšia metóda, ktorá využíva štruktúru úlohy.
+\item \textbf{10 náhodných aktív po 10\,\%} a \textbf{greedy top-10} (10 aktív s najvyšším vlastným Sharpe po 10\,\%)
+  -- jednoduché pravidlá bez optimalizácie, vždy prípustné.
+\item \textbf{1/N} -- rovnako do všetkých aktív. Porušuje O3, preto ho neporovnávame s metódami, uvádzame ho
+  len ako známu a ťažko prekonateľnú referenciu výnosu a rizika \cite{demiguel2009}.
 \end{itemize}
 
 \begin{table}[!ht]
 \centering\footnotesize
-\caption{Baseline a referencie. Sharpe na optimalizačnom (opt.) a testovacom období, efektívny počet
+\caption{Baseline a referencie (z M2). Sharpe na optimalizačnom (opt.) a testovacom období, efektívny počet
 aktív $N_\text{eff}$; ostatné stĺpce na teste: ročný výnos, kolísanie, najväčší prepad (\%) a konečná suma z 10\,000\,USD.
 Pri priemeroch je uvedená smerodajná odchýlka cez portfóliá/behy.}
 \label{tab:base}
@@ -489,41 +316,290 @@ Pri priemeroch je uvedená smerodajná odchýlka cez portfóliá/behy.}
 \input{tables/baselines.tex}
 \end{table}
 
-\textbf{Čo baseline ukazuje.} Všetky náhodné portfóliá aj výsledky prehľadávaní prešli kontrolou.
-\begin{itemize}
-\item \textbf{Optimalizácia na optimalizačnom období funguje}: lokálne prehľadávanie má 1,7- až 2,5-krát
-  vyšší Sharpe ako priemerné náhodné portfólio a je 1--5\,\% od odhadu z E1. Prvých 150--300
-  ohodnotení je lepšie náhodné prehľadávanie; lokálne už po 400--550 prekoná, čo náhodné dosiahne
-  za 5\,000, a na 1\,\% od svojej konečnej hodnoty je po 2\,000--3\,000 (obr.~\ref{fig:conv}).
-\item \textbf{Optimalizácia portfólio sústreďuje}: $N_\text{eff}$ klesne zo 6,3 (priemer náhodných portfólií)
-  na 4,1--5,1, blízko minima 3,64, ktoré dovoľujú pravidlá.
-\item \textbf{Dobrý Sharpe v minulosti nezaručuje dobrý Sharpe v budúcnosti} (obr.~\ref{fig:random}).
-  V I1 spolu silno súvisia (korelácia 0,77), v I2 dokonca opačne ($-0{,}41$). V I1 a I3 je optimalizácia
-  na teste lepšia ako 1/N aj priemer náhodných, v ladiacej je na úrovni 1/N a v I2 horšia (strata 3,4\,\%):
-  v rokoch 2017--2020 boli najlepšie dlhopisy a zlato, ktoré v roku 2022 prudko klesli
-  \cite{michaud1989}. Je to vlastnosť hodnotenia na minulosti, nie chyba algoritmu, preto budeme
-  oddelene hodnotiť, ako dobre metóda optimalizuje a ako dopadne na teste.
-\item \textbf{Vyšší Sharpe neznamená vyšší zisk}: v ladiacej inštancii má lokálne prehľadávanie
-  na teste Sharpe ako 1/N, ale ročný výnos len 5,6\,\% oproti 9,4\,\%.
-\end{itemize}
+Už baseline ukazujú hlavný problém úlohy (obr.~\ref{fig:random}): \textbf{dobrý Sharpe v minulosti nezaručuje
+dobrý Sharpe v budúcnosti}. Korelácia Sharpe náhodných portfólií medzi obdobiami je v I1 0,77, v I2 dokonca
+$-0{,}41$. Optimalizácia zároveň portfólio sústreďuje ($N_\text{eff}$ klesne zo 6,3 na 4,1--5,1) a uprednostňuje
+aktíva s nízkym kolísaním (dlhopisy, zlato), takže vyšší Sharpe neznamená vyšší zisk.
 
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=0.63\textwidth]{figures/random_train_test.png}
+\includegraphics[width=0.6\textwidth]{figures/random_train_test.png}
 \caption{Sharpe 10\,000 náhodných prípustných portfólií na optimalizačnom (vodorovne) a testovacom
 (zvisle) období a poloha referenčných metód; $\rho$ je korelácia medzi obdobiami.}
 \label{fig:random}
 \end{figure}
 
+\section{Vlastné metódy}
+\label{sec:methods}
+
+Všetky metódy sú v \texttt{src/portfolio/methods.py} a používajú ten istý \texttt{Evaluator}
+s počítadlom ako baseline, takže rozpočet je pre všetky rovnaký; každá vracia prípustné portfólio
+(kontroluje to \texttt{check} na konci každého behu aj unit testy).
+
+\textbf{1. Genetický algoritmus (GA) s priamou reprezentáciou a opravou} \cite{chang2000}. Jedinec je
+priamo zoznam 30 podielov, štartovacia populácia sú náhodné prípustné portfóliá. \emph{Kríženie} spriemeruje
+podiely oboch rodičov a vybrané podiely vynásobí náhodným číslom 0,8--1,2, aby oprava pri viac ako 10 aktívach
+nevyberala vždy len spoločné aktíva. \emph{Mutácia} s rovnakou pravdepodobnosťou vymení aktívum (nové prevezme
+podiel starého), presunie 0--10\,\% medzi dvoma vybranými aktívami alebo aktívum pridá (s podielom 5\,\%) či
+odoberie. Po každom krížení a mutácii nasleduje oprava. Výber turnajom (3), 2 najlepší jedinci prechádzajú bez
+zmeny, koniec po vyčerpaní rozpočtu. Potomka, ktorý vznikol bez kríženia aj mutácie (nezmenená kópia rodiča),
+znova neohodnocujeme -- jeho hodnotu poznáme (úprava v M4, týka sa asi 6\,\% potomkov).
+
+\textbf{2. GA+SLSQP} (nové v M4). GA rýchlo nájde dobré \emph{výbery} aktív, ale \emph{podiely} dolaďuje
+náhodnými presunmi pomaly (M3). Posledných 10\,\% rozpočtu preto použijeme na doladenie podielov gradientovou
+metódou SLSQP -- postupne pre množiny aktív najlepších jedincov poslednej populácie. Podiel 10\,\% sme vybrali
+na ladiacej inštancii zo 4 hodnôt (10/20/30/40\,\%; pri 1\,000 aj 2\,000 ohodnoteniach bol najlepší 10\,\%).
+
+\textbf{3. Hybrid SA+SLSQP} (simulované žíhanie pre výber aktív, gradientová metóda pre podiely).
+Žíhanie prechádza len množinami 5--10 aktív; sused vznikne výmenou, pridaním alebo odobratím jedného aktíva.
+Hodnota množiny je Sharpe pri najlepších podieloch, ktoré nájde SLSQP (\texttt{scipy}) s podmienkami
+súčet 100\,\% a 5--30\,\% na aktívum. Tu sa využíva \emph{white-box}: Sharpe vieme derivovať podľa podielov
+presne (vzorec je v kóde, overený voči numerickej derivácii), takže SLSQP konverguje za pár iterácií.
+Do rozpočtu započítavame každé volanie funkcie aj gradientu (gradient ako jedno ohodnotenie, hoci trvá asi
+5- až 7-krát dlhšie; preto porovnávame aj čas). Už videné množiny si pamätáme; teplota klesá geometricky
+z 0,01 na 0,001 podľa minutého rozpočtu. Po 300 návrhoch za sebou z pamäte skočíme z najlepšej množiny
+o 3 náhodné kroky na nenavštívenú množinu (bez toho sa v M3 algoritmus pri veľkom rozpočte takmer zasekol).
+
+\textbf{Ladenie} (len na ladiacej inštancii, \texttt{tune\_methods.py} a \texttt{tune\_m4.py}). GA: populácia
+20/50/100 $\times$ mutácia 0,4/0,7/1,0 pri 5\,000 ohodnoteniach -- zvolili sme populáciu 20 a mutáciu 0,4.
+SA+SLSQP: počiatočná teplota 0,01/0,05/0,2 $\times$ 20/50 iterácií SLSQP -- rozdiely zanedbateľné, zvolili sme
+0,01 a 50. GA+SLSQP: podiel rozpočtu na doladenie 10\,\% (vyššie).
+
+\section{Experimenty}
+\label{sec:exp}
+
+\subsection{Nastavenie (férovosť porovnania)}
+Päť metód (náhodné a lokálne prehľadávanie, GA, GA+SLSQP, SA+SLSQP) na piatich inštanciách (ladiaca,
+I1--I3, I3-veľká) s rozpočtom 500, 1\,000, 2\,000 a 5\,000 ohodnotení, 30 nezávislých behov s pevnými seedmi
+(\texttt{scripts/run\_final.py}). Všetky metódy používajú rovnakú ohodnocovaciu funkciu s počítadlom
+a rovnaké pravidlá; všetkých 3\,000 výsledkov prešlo kontrolou O1--O5. V M3 sme porovnávali pri 5\,000
+a 20\,000 ohodnoteniach, kde už všetky rozumné metódy končili takmer v tom istom portfóliu; menšie rozpočty
+ukážu, ako rýchlo sa metódy k dobrému riešeniu dostanú. Keďže skutočné optimum nepoznáme, porovnávame
+s \emph{najlepšou známou hodnotou} (BKV) -- najvyšším Sharpe zo všetkých behov (vrátane M3 s 20\,000 ohodnoteniami);
+beh „našiel BKV“, ak je od nej bližšie ako 0,001\,\%. Rozdiely testujeme Mannovým--Whitneyho testom
+(behy sú nezávislé) s Holmovou korekciou cez všetkých 100 porovnaní.
+
+\subsection{Kvalita optimalizácie}
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Priemerný odstup od BKV v \% (30 behov) podľa rozpočtu; tučne najlepšia metóda pri danom rozpočte.
+0 = odstup pod 0,005\,\%.}
+\label{tab:gap}
+\setlength{\tabcolsep}{5pt}
+\input{tables/m4_gap.tex}
+\end{table}
+
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=0.63\textwidth]{figures/convergence.png}
-\caption{Najlepší Sharpe na optimalizačnom období podľa počtu ohodnotení (priemer cez 20 behov,
-pásmo = najhorší až najlepší beh).}
-\label{fig:conv}
+\includegraphics[width=0.85\textwidth]{figures/m4_gap.png}
+\caption{Priemerný odstup od BKV podľa rozpočtu (logaritmické osi; nulový odstup je zobrazený ako $10^{-4}$\,\%).}
+\label{fig:gap}
 \end{figure}
 
+\begin{itemize}
+\item \textbf{Baseline sú vždy najhoršie} (tabuľka~\ref{tab:gap}, obr.~\ref{fig:gap}). Náhodné prehľadávanie
+  zostáva 8--16\,\% pod BKV aj pri 5\,000 ohodnoteniach, lokálne prehľadávanie sa k BKV priblíži až pri 5\,000.
+  Vlastné metódy majú pri každom rozpočte do 2\,000 vyšší priemer ako lokálne prehľadávanie; po Holmovej korekcii
+  je rozdiel významný v 14 z 15 porovnaní pri GA+SLSQP a v 10 z 15 pri SA+SLSQP.
+\item \textbf{Pri malom rozpočte vyhráva GA+SLSQP.} Pri 500 a 1\,000 ohodnoteniach má najmenší odstup na
+  všetkých piatich inštanciách (500: 2,4--3,3\,\% oproti 3,0--6,4\,\% pri GA a 4,0--10,3\,\% pri SA+SLSQP).
+  Priemerné poradie cez hodnotiace inštancie je pri oboch rozpočtoch 1,0 (z 5). Doladenie podielov pomáha
+  oproti samotnému GA najviac práve pri malom rozpočte (významne na I1, I2 a I3-veľkej pri 500).
+\item \textbf{Pri 2\,000 sú GA a GA+SLSQP vyrovnané} (poradie 1,5), SA+SLSQP je tretí. Pri \textbf{5\,000}
+  vyhráva \textbf{SA+SLSQP}: BKV nájde v 93--100\,\% behov, všetky behy končia v 1--2 rovnakých portfóliách.
+  GA+SLSQP je takmer rovnako dobrý (BKV v 93--100\,\% behov okrem ladiacej), samotný GA zostáva o 0,002--0,09\,\%
+  nižšie, lebo podiely dolaďuje pomaly.
+\item \textbf{Prečo SA+SLSQP pri malom rozpočte zaostáva:} jedna množina aktív stojí 10--25 ohodnotení na SLSQP,
+  takže pri 500 ohodnoteniach preskúma len 20--50 množín a výsledok veľmi závisí od štartu (rozptyl cez behy
+  je niekoľkonásobne väčší ako pri GA). GA za ten istý rozpočet vyskúša stovky rôznych výberov.
+\item \textbf{Väčšia inštancia} (37 aktív) má rovnaké najlepšie portfólio ako I3 -- nové firmy doň nevstúpia --,
+  ale pri malých rozpočtoch je ťažšia: odstup lokálneho prehľadávania pri 2\,000 je 2,3\,\% oproti 0,7\,\% v I3
+  a SA+SLSQP 0,40 oproti 0,10\,\%. Poradie metód sa nemení.
+\item \textbf{Štatistika:} 57 zo 100 porovnaní je významných aj po Holmovej korekcii. Pri 5\,000 ohodnoteniach
+  sú však rozdiely medzi GA, GA+SLSQP a SA+SLSQP rádovo $10^{-4}$ Sharpe -- štatisticky významné (všetky behy
+  SA+SLSQP sú takmer identické), prakticky zanedbateľné.
+\item \textbf{Veľké rozpočty (M3):} pri 20\,000 ohodnoteniach končia GA, SA+SLSQP aj lokálne prehľadávanie
+  takmer vždy v BKV (najväčší rozdiel priemerov 0,003 Sharpe); SA+SLSQP našiel BKV vo všetkých 160 behoch M3.
+\end{itemize}
 
+\textbf{Výpočtová náročnosť.} Jedno ohodnotenie vrátane réžie metódy trvá asi 70\,µs pri náhodnom prehľadávaní,
+90--100\,µs pri lokálnom, 100--125\,µs pri GA a GA+SLSQP (oprava každého potomka) a 145--220\,µs pri SA+SLSQP
+(réžia SLSQP a drahší gradient); časy sú z jedného počítača. Celý beh s 5\,000 ohodnoteniami trvá menej ako
+1,1\,s. SA+SLSQP je teda na ohodnotenie asi 1,5- až 2-krát drahší ako GA; pri rovnakom \emph{čase} by sa jeho
+nevýhoda pri malom rozpočte ešte zväčšila a výhoda pri 5\,000 zmenšila.
 
+\subsection{Výsledky na testovacom období}
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Priemerný Sharpe na testovacom období pri 5\,000 ohodnoteniach (30 behov) a baseline:
+1/N (všetky aktíva, mimo O3) a priemer 10\,000 náhodných prípustných portfólií.}
+\label{tab:test}
+\setlength{\tabcolsep}{5pt}
+\input{tables/m4_test.tex}
+\end{table}
+
+GA, GA+SLSQP a SA+SLSQP končia pri 5\,000 ohodnoteniach v rovnakom alebo takmer rovnakom portfóliu, majú preto
+aj takmer rovnaký výsledok na teste (tabuľka~\ref{tab:test}, obr.~\ref{fig:test}). Oproti 1/N a priemeru
+náhodných portfólií je optimalizované portfólio na teste výrazne lepšie v I1 (1,27 oproti 0,59 a 0,56),
+lepšie v I3 a I3-veľkej (1,77 oproti 1,64--1,74 a 1,45--1,51), na úrovni 1/N v ladiacej inštancii a výrazne horšie
+v I2 ($-0{,}07$ oproti 0,78): optimum na rokoch 2017--2020 tvoria hlavne dlhopisy a zlato, ktoré v roku 2022
+prudko klesli. \emph{Horšie optimalizujúce} náhodné prehľadávanie má na teste vyšší priemerný Sharpe v štyroch
+inštanciách z piatich (výrazne v ladiacej a I2: 0,96 oproti 0,91--0,94 a 0,19 oproti $-0{,}07$; v I3 a I3-veľkej
+len nepatrne) -- typický prejav preučenia na optimalizačnom období
+\cite{michaud1989}: čím presnejšie trafíme minulosť, tým viac stavíme na jej náhodné črty. Výsledky na teste sú
+preto vlastnosťou úlohy a dát, nie rozdielom medzi metódami.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/m4_test.png}
+\caption{Sharpe na testovacom období, 30 behov každej metódy s 5\,000 ohodnoteniami (bod = jeden beh, box = kvartily).
+Vodorovné čiary: priemer náhodných prípustných portfólií a 1/N (porušuje O3, len referencia).}
+\label{fig:test}
+\end{figure}
+
+\subsection{Preučenie: posuvné okná, dĺžka obdobia a strop podielu}
+\label{sec:over}
+
+Štyri inštancie sú na závery o budúcom výsledku málo, preto sme SA+SLSQP (5\,000 ohodnotení, 3 behy) spustili na
+7 posuvných oknách s optimalizačným obdobím 2, 3 a 4 roky a so stropom podielu $u=30\,\%$ aj 20\,\%
+(\texttt{scripts/experiment\_windows.py}; tabuľka~\ref{tab:win}, obr.~\ref{fig:win}).
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Posuvné okná (7 testovacích období po 2 roky, 2018--2025). Priemery cez okná: Sharpe na optimalizačnom
+období a na teste, najhorší test, $N_\text{eff}$ a počet okien, v ktorých je optimalizované portfólio na teste
+lepšie ako priemer náhodných prípustných portfólií, resp. 1/N.}
+\label{tab:win}
+\setlength{\tabcolsep}{5pt}
+\input{tables/m4_windows.tex}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\textwidth]{figures/m4_windows.png}
+\caption{Sharpe na teste v jednotlivých oknách pre tri dĺžky optimalizačného obdobia.}
+\label{fig:win}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Optimalizácia 1/N spoľahlivo neprekoná.} Priemerný Sharpe na teste je 0,78--0,95 oproti 0,99 pri 1/N
+  a 0,88 pri náhodných portfóliách; 1/N prekoná len v 3--4 oknách zo 7. V troch oknách s testom
+  v rokoch 2018--2021 je optimalizované portfólio výrazne lepšie (Sharpe 0,9--1,8 oproti 0,7--1,0), v oknách
+  s testom 2021--2022 a 2022--2023 výrazne horšie (záporný Sharpe, pád dlhopisov v roku 2022) a v okne 2023--2024
+  zaostáva za rastom veľkých technologických firiem, ktoré 1/N obsahuje vždy. Zodpovedá to známemu výsledku, že 1/N je na nových dátach ťažko prekonateľné
+  \cite{demiguel2009}.
+\item \textbf{Strop 20\,\% pomáha pri každej dĺžke obdobia}: priemerný test je o 0,03--0,05 vyšší
+  (napr. 0,95 oproti 0,90 pri 4 rokoch), za cenu asi 2\,\% Sharpe na optimalizačnom období; portfólio je
+  rozloženejšie ($N_\text{eff}$ 6,0--6,4 namiesto 4,4--4,7). Rovnaký smer ukázal už experiment v M3 (lepší test
+  v 3 inštanciách zo 4). Prísnejšie pravidlo funguje ako ochrana pred preučením.
+\item \textbf{Dĺžka obdobia}: najlepšie vychádzajú 4 roky (0,90 a 0,95), 3 roky najhoršie, rozdiely sú však menšie
+  ako rozdiely medzi oknami. Kratšie obdobie dáva vyšší Sharpe na optimalizačnom období (1,9 pri 2 rokoch oproti
+  1,5 pri 4), ktorý sa na teste neprejaví -- ďalší prejav preučenia.
+\end{itemize}
+
+V M3 sme na pôvodných štyroch inštanciách skúšali aj zoznam len z 15 ETF (bez výberu firiem podľa veľkosti):
+Sharpe na optimalizačnom období bol nižší všade, na teste vyšší v I2 a I3 a nižší v I1 (tabuľka~\ref{tab:fb}).
+Výber firiem teda výsledky ovplyvňuje (firmy tvoria 24--65\,\% optimálneho portfólia v hodnotiacich inštanciách),
+ale nie jednoznačným smerom.
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{(M3) Dĺžka optimalizačného obdobia a zoznam aktív na pôvodných inštanciách: priemerný Sharpe SA+SLSQP
+(20\,000 ohodnotení) na optimalizačnom (opt.) a testovacom období.}
+\label{tab:fb}
+\setlength{\tabcolsep}{4pt}
+\input{tables/m3_feedback.tex}
+\end{table}
+
+\subsection{Citlivosť na parametre}
+
+Parametre sme ladili len na ladiacej inštancii. Na hodnotiacich inštanciách I1--I3 sme dodatočne overili, ako
+výsledok závisí od nastavenia (1\,000 ohodnotení, 10 behov; tabuľka~\ref{tab:sens}; podľa toho sme nič nemenili).
+GA je citlivý na \textbf{veľkosť populácie}: pri malom rozpočte je menšia populácia lepšia (10 > 20 > 50 na všetkých
+troch inštanciách, rozdiel až 0,07 Sharpe), pravdepodobnosť mutácie má malý vplyv. Zvolená populácia 20 bola
+najlepšia z testovaných pri 5\,000 ohodnoteniach; pri menšom rozpočte by sa oplatilo populáciu zmenšiť.
+Pri SA+SLSQP je zvolená teplota 0,01 najlepšia alebo rovnako dobrá ako ostatné; vyššia počiatočná teplota
+výsledok nezlepší a v I2 ho zhorší a zvýši rozptyl.
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Citlivosť parametrov na hodnotiacich inštanciách: Sharpe na optimalizačnom období, priemer $\pm$
+smerodajná odchýlka cez 10 behov s 1\,000 ohodnoteniami.}
+\label{tab:sens}
+\setlength{\tabcolsep}{5pt}
+\input{tables/m4_sensitivity.tex}
+\end{table}
+
+\section{Záver a obmedzenia}
+\label{sec:concl}
+
+\textbf{Ktorá metóda?} Pri obmedzenom rozpočte (stovky až pár tisíc ohodnotení) odporúčame \textbf{GA+SLSQP}:
+GA rýchlo nájde dobrý výber aktív a SLSQP mu presne doladí podiely. Pri väčšom rozpočte je najspoľahlivejší
+\textbf{SA+SLSQP}, ktorý využíva štruktúru úlohy (výber aktív je kombinatorický, podiely spojité s presným
+gradientom) a od 5\,000 ohodnotení nachádza najlepšie známe riešenie takmer v každom behu. Obe sú výrazne lepšie
+ako náhodné aj lokálne prehľadávanie. Úloha s 30--37 aktívami je však pre dobré metódy pri rozpočte nad 5\,000 ľahká:
+rozdiely medzi nimi sú potom zanedbateľné.
+
+\textbf{Čo to znamená pre investovanie?} Najlepšie portfólio na minulosti nie je najlepšie v budúcnosti. Na posuvných
+oknách optimalizácia Sharpe rovnomerné rozdelenie 1/N v priemere neprekonala; prísnejší strop podielu (20\,\%)
+a dlhšie optimalizačné obdobie výsledok na teste zlepšujú. Kvalitu optimalizácie a kvalitu investície preto treba
+hodnotiť oddelene, ako to robíme v celej správe.
+
+\textbf{Obmedzenia záverov.}
+\begin{itemize}
+\item Hodnotiace inštancie sa prekrývajú a výsledok na teste silno závisí od diania na trhu (najmä rok 2022);
+  7 okien je stále málo na štatisticky silné závery o budúcom výnose.
+\item Sharpe počítame bez bezrizikovej sadzby, bez poplatkov a daní; v rokoch s vysokými sadzbami (2023--2025)
+  by to portfóliá s dlhopismi mierne zvýhodňovalo.
+\item Zoznamy firiem sú zostavené z verejných rebríčkov kapitalizácie a sú približné; väčšiu inštanciu sme vytvorili
+  zo 37 aktív namiesto plánovaných 60 (časť~\ref{sec:fbm4}).
+\item Ladenie prebehlo pri jednom rozpočte; citlivosť ukazuje, že veľkosť populácie GA by sa mala prispôsobiť rozpočtu.
+\item Čas ohodnotenia je z jedného počítača; výsledky sú reprodukovateľné pri rovnakých verziách knižníc
+  (\texttt{requirements-lock.txt}), behy majú pevné seedy.
+\end{itemize}
+
+\section{Zapracovanie spätnej väzby a zmeny oproti plánu}
+\label{sec:fbm4}
+
+\textbf{Spätná väzba k M1:} kandidát je len vektor podielov (bez zbytočného vektora áno/nie); doplnili sme,
+prečo povoľujeme časti akcií a prečo prípustné riešenie vždy existuje; ukázali sme, že bez O3, O4 optimalizácia
+nedá všetko do jedného aktíva, ale portfólio silno sústredí (E1); oprava aj penalizácia sú implementované
+a porovnané (E2); hlavný baseline je priemer náhodných portfólií; diverzifikáciu meriame $N_\text{eff}$.
+
+\textbf{Spätná väzba k M2} (pevne daný čas, skreslenie výberom najväčších firiem): obdobia aj zoznam aktív sú
+vstupné parametre inštancie; vplyv dĺžky obdobia sme merali v M3 a v M4 na 7 posuvných oknách; vplyv zoznamu
+aktív v M3 (len ETF) a v M4 na väčšej inštancii, ktorá obsahuje aj firmy neskôr z rebríčka vypadnuté.
+
+\textbf{Spätná väzba k M3:} \textbf{[DOPLNIŤ podľa hodnotenia M3]}
+
+\textbf{Plán z M3 a čo sme z neho urobili.}
+\begin{itemize}
+\item \emph{Väčšia úloha a menšie rozpočty} -- rozpočty 500--2\,000 ukázali rozdiely medzi metódami. Namiesto
+  60 aktív (15 ETF + 45 firiem) sme vytvorili inštanciu s 37 aktívami zo všetkých firiem našich rebríčkov
+  2010--2019: nepoužíva budúce informácie a obsahuje aj neúspešné firmy. Rozšírenie na 60 aktív by vyžadovalo
+  historické rebríčky 16.--60. najväčšej firmy pre každý rok z jednotného zdroja, ktorý sme nemali; cieľ plánu
+  (úloha, pri ktorej sa metódy líšia) sme dosiahli najmä menšími rozpočtami.
+\item \emph{GA+SLSQP} -- implementované, pri malých rozpočtoch najlepšia metóda.
+\item \emph{Proti preučeniu} -- strop 20\,\% a hodnotenie na viacerých oknách a dĺžkach obdobia (časť~\ref{sec:over}).
+  Robustnejší odhad Sharpe z viacerých podobdobí sme nerobili: posuvné okná a strop podielu odpovedali na otázku
+  preučenia priamo a s menšou zmenou formulácie.
+\item \emph{Citlivosť parametrov na hodnotiacich inštanciách} a \emph{GA bez opakovaného ohodnotenia kópie rodiča}
+  -- urobené. Výsledky M3 s 20\,000 ohodnoteniami sú ešte z verzie GA bez tejto úpravy.
+\end{itemize}
+
+\section{Rozdelenie práce}
+\textbf{[DOPLNIŤ]} Lukáš Švihura -- \dots; Dominik Keil -- \dots; Ján Hrbál -- \dots
+
+{\scriptsize
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{chang2000} T.-J. Chang, N. Meade, J.\,E. Beasley, Y.\,M. Sharaiha. Heuristics for cardinality
+  constrained portfolio optimisation. \emph{Computers \& Operations Research} 27 (2000), 1271--1302.
+\bibitem{demiguel2009} V. DeMiguel, L. Garlappi, R. Uppal. Optimal versus naive diversification: How
+  inefficient is the 1/N portfolio strategy? \emph{The Review of Financial Studies} 22(5) (2009), 1915--1953.
+\bibitem{michaud1989} R.\,O. Michaud. The Markowitz optimization enigma: Is „optimized“ optimal?
+  \emph{Financial Analysts Journal} 45(1) (1989), 31--42.
+\end{thebibliography}}
 
 \end{document}
