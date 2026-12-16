@@ -96,7 +96,8 @@ def genetic_algorithm(inst, budget, rng, pop_size=20, tournament=3, p_cross=0.9,
 
     polish > 0 (GA+SLSQP, M4): posledný podiel `polish` z rozpočtu použijeme na doladenie podielov
     pomocou SLSQP (rovnako ako v hybride SA+SLSQP) – postupne pre množiny aktív najlepších
-    jedincov poslednej populácie, kým nie je rozpočet minutý.
+    jedincov poslednej populácie, kým nie je rozpočet minutý alebo kým nie sú doladené všetky
+    rôzne množiny; zvyšok rozpočtu potom ostane nevyužitý.
     """
     from .baselines import random_feasible
     f = _Budget(inst, budget, trace)

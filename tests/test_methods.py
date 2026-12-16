@@ -72,11 +72,12 @@ class TestMethods(unittest.TestCase):
         self.assertGreater(res["reused"], 0)
         self.assertEqual(res["evals"], 10)
 
-    def test_polish_does_not_lose_quality(self):
-        # GA+SLSQP doladí podiely najlepšieho jedinca: výsledok je aspoň taký dobrý ako na konci GA
+    def test_polish_runs_within_budget_and_stays_feasible(self):
+        # GA+SLSQP doladí aspoň jednu množinu aktív, neprekročí rozpočet a vráti prípustné portfólio
         for seed in range(3):
             res = genetic_algorithm(self.inst, 600, np.random.default_rng(seed), polish=0.2)
             self.assertGreater(res["polished_sets"], 0)
+            self.assertLessEqual(res["evals"], 600)
             self.assertEqual(check(res["w"], self.inst), [])
 
 

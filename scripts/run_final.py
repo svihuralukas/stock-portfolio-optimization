@@ -5,14 +5,16 @@ preto finálne porovnanie robíme pri menších rozpočtoch, kde sa metódy lí�
 inštanciu (37 aktív). Metódy (rovnaký Evaluator, výsledok vždy prípustný):
   * náhodné prehľadávanie a lokálne prehľadávanie (baseline z M2),
   * GA s priamou reprezentáciou a opravou,
-  * GA+SLSQP (posledných 10 % rozpočtu doladí podiely najlepších jedincov, scripts/tune_m4.py),
+  * GA+SLSQP (posledných 10 % rozpočtu doladí podiely najlepších jedincov, scripts/tune_m4.py;
+    ak sú doladené všetky rôzne množiny skôr, zvyšok rozpočtu ostane nevyužitý),
   * hybrid SA+SLSQP.
 Rozpočty 500, 1 000, 2 000 a 5 000 ohodnotení, 30 behov s pevnými seedmi. Najlepšia známa hodnota
 (BKV) je maximum zo všetkých behov tohto experimentu, z M3 (20 000 ohodnotení) a z 5 behov SA+SLSQP
 s 20 000 ohodnoteniami na väčšej inštancii.
 
     python scripts/run_final.py            # results/m4_*.csv/.npz, tabuľky, grafy
-    python scripts/run_final.py --report   # iba tabuľky a grafy z uložených výsledkov
+    python scripts/run_final.py --report   # iba tabuľky, grafy a súhrny z uložených výsledkov
+                                           # (aj results/m4_link.csv: súvis optimalizácie a testu)
 """
 import sys
 import time
@@ -174,12 +176,16 @@ def report(names):
     ranks.to_csv(RES / "m4_ranks.csv")
     tests = stat_tests(runs)
     tests.to_csv(RES / "m4_tests.csv", index=False)
+    link = bkv_test_link(runs, names)
+    link.to_csv(RES / "m4_link.csv")
     base = baselines(names)
     with pd.option_context("display.width", 220, "display.max_columns", 30):
         print(s.round(4).to_string(index=False))
         print("Priemerné poradie (podľa priemerného Sharpe, cez inštancie):\n", ranks.round(2).to_string())
         print(tests.round(5).to_string(index=False))
+        print("Súvis optimalizácie a testu:\n", link.round(3).to_string())
     write_gap_table(s, names)
+    write_short_table(s, ranks, names)
     write_test_table(s, base, names)
     plot_gap(s, names)
     plot_test(runs, base, names)
@@ -192,6 +198,23 @@ def mean_ranks(runs, names):
     m = runs[runs["inštancia"].isin(ev)].groupby(["rozpočet", "inštancia", "metóda"])["train_sharpe"].mean()
     r = m.groupby(level=[0, 1]).rank(ascending=False).groupby(level=[0, 2]).mean().unstack()
     return r[METHODS]
+
+
+def bkv_test_link(runs, names):
+    """Súvisí lepšia optimalizácia s lepším testom? (otázka z hodnotenia M3)
+
+    Spearmanova korelácia Sharpe na optimalizačnom a testovacom období cez všetky behy inštancie
+    a priemerný Sharpe na teste pre behy, ktoré našli BKV, oproti ostatným behom metód, ktoré BKV
+    nájsť môžu (všetky okrem náhodného prehľadávania)."""
+    out = {}
+    for n in names:
+        r = runs[runs["inštancia"] == n]
+        o = r[r["metóda"] != "náhodné prehľadávanie"]
+        hit = o["našiel_bkv"]
+        out[n] = {"spearman_train_test": r["train_sharpe"].corr(r["test_sharpe"], method="spearman"),
+                  "behov_s_bkv": int(hit.sum()), "test_s_bkv": o.loc[hit, "test_sharpe"].mean(),
+                  "behov_bez_bkv": int((~hit).sum()), "test_bez_bkv": o.loc[~hit, "test_sharpe"].mean()}
+    return pd.DataFrame(out).T
 
 
 def stat_tests(runs):
@@ -243,6 +266,31 @@ def write_gap_table(s, names):
             lines.append(f"{label} & {SHORT[m]} & " + " & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (TAB / "m4_gap.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_short_table(s, ranks, names):
+    """Súhrn pre správu: priemerný odstup od BKV cez hodnotiace inštancie (bez ladiacej), priemerné
+    poradie metódy (z 5) a podiel behov s BKV pri najväčšom rozpočte."""
+    ev = [n for n in names if n != "ladiaca"]
+    e = s[s["inštancia"].isin(ev)]
+    gap = e.groupby(["metóda", "rozpočet"])["gap_mean"].mean().unstack()
+    hit = e[e["rozpočet"] == BUDGETS[-1]].groupby("metóda")["bkv_share"].agg(["min", "max"])
+    lines = [r"\begin{tabular}{@{}l" + "r" * len(BUDGETS) + "r@{}}", r"\toprule",
+             r"Metóda & " + " & ".join(f"{b:,}".replace(",", r"\,") for b in BUDGETS)
+             + r" & BKV pri " + f"{BUDGETS[-1]:,}".replace(",", r"\,") + r" \\", r"\midrule"]
+    for m in METHODS:
+        cells = []
+        for b in BUDGETS:
+            show = (lambda g: num(g, 2) if g >= 0.005 else "0")
+            txt = show(gap.loc[m, b]) + f" ({ranks.loc[b, m]:g})".replace(".", "{,}")
+            if show(gap.loc[m, b]) == show(gap[b].min()):
+                txt = r"\textbf{" + txt + "}"
+            cells.append(txt)
+        lo, hi = 100 * hit.loc[m, "min"], 100 * hit.loc[m, "max"]
+        cells.append(f"{lo:.0f}--{hi:.0f}\\,\\%" if round(lo) != round(hi) else f"{lo:.0f}\\,\\%")
+        lines.append(f"{m} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    (TAB / "m4_short.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def write_test_table(s, base, names):
