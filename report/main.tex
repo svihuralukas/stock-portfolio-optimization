@@ -48,7 +48,8 @@ so SLSQP (SA+SLSQP). Pri malom rozpočte (500--1\,000 ohodnotení) je najlepší
 ohodnoteniach SA+SLSQP, ktorý vtedy nájde najlepšie známe riešenie takmer v každom behu; baseline sú
 vždy najhoršie. Lepšia optimalizácia na minulosti však nezaručuje lepší výsledok v budúcnosti: na 7
 posuvných oknách prekoná optimalizované portfólio rovnomerné rozdelenie 1/N len v 3--4 prípadoch,
-pomáha mu prísnejší strop podielu (20\,\% namiesto 30\,\%).
+pomáha mu prísnejší strop podielu (20\,\% namiesto 30\,\%). Maximalizácia konečnej hodnoty investície je pri našej
+úlohe presne riešiteľná zoradením aktív a na teste zarobila viac, ale s takmer dvojnásobným prepadom.
 
 \section{Úloha a jej formulácia}
 \label{sec:form}
@@ -337,9 +338,15 @@ s počítadlom ako baseline, takže rozpočet je pre všetky rovnaký; každá v
 (kontroluje to \texttt{check} na konci každého behu aj unit testy).
 
 \textbf{1. Genetický algoritmus (GA) s priamou reprezentáciou a opravou} \cite{chang2000}. Jedinec je
-priamo zoznam 30 podielov, štartovacia populácia sú náhodné prípustné portfóliá. \emph{Kríženie} spriemeruje
-podiely oboch rodičov a vybrané podiely vynásobí náhodným číslom 0,8--1,2, aby oprava pri viac ako 10 aktívach
-nevyberala vždy len spoločné aktíva. \emph{Mutácia} s rovnakou pravdepodobnosťou vymení aktívum (nové prevezme
+priamo zoznam 30 podielov, štartovacia populácia sú náhodné prípustné portfóliá. \emph{Kríženie} vytvorí potomka v troch krokoch:
+(1) podiel každého aktíva je priemer podielov oboch rodičov, takže potomok má všetky aktíva, ktoré má aspoň jeden
+rodič (aktívum len jedného rodiča dostane polovicu jeho podielu); (2) každý nenulový podiel vynásobíme vlastným
+náhodným číslom z intervalu 0,8--1,2; (3) opravou (časť~\ref{sec:impl}) ponecháme najviac 10 aktív s najväčším
+podielom a podiely upravíme na 5--30\,\% so súčtom 100\,\%. Príklad: rodičia SPY 30, GLD 30, AAPL 20, MSFT 10,
+JNJ 10\,\% a SPY 30, TLT 30, AAPL 20, XOM 10, KO 10\,\% dajú po kroku (1) SPY 30, AAPL 20, GLD 15, TLT 15
+a MSFT, JNJ, XOM, KO po 5\,\%. Spoločné aktíva majú zhruba dvojnásobný podiel, takže pri viac ako 10 aktívach
+prežijú takmer vždy; náhodné násobenie v kroku (2) rozhoduje hlavne o tom, ktoré z aktív len jedného rodiča
+zostanú, a zároveň mierne mení podiely. \emph{Mutácia} s rovnakou pravdepodobnosťou vymení aktívum (nové prevezme
 podiel starého), presunie 0--10\,\% medzi dvoma vybranými aktívami alebo aktívum pridá (s podielom 5\,\%) či
 odoberie. Po každom krížení a mutácii nasleduje oprava. Výber turnajom (3), 2 najlepší jedinci prechádzajú bez
 zmeny, koniec po vyčerpaní rozpočtu. Potomka, ktorý vznikol bez kríženia aj mutácie (nezmenená kópia rodiča),
@@ -459,6 +466,52 @@ Vodorovné čiary: priemer náhodných prípustných portfólií a 1/N (porušuj
 \label{fig:test}
 \end{figure}
 
+\subsection{Súvisí lepšia optimalizácia s lepším výsledkom na teste?}
+\label{sec:link}
+
+Na túto otázku z hodnotenia M3 odpovedajú všetky behy finálneho porovnania (600 behov na inštanciu, všetky
+metódy a rozpočty). Spearmanova korelácia medzi Sharpe na optimalizačnom a testovacom období je
+$-0{,}42$ (ladiaca), $0{,}48$ (I1), $-0{,}76$ (I2), $-0{,}09$ (I3) a $0{,}04$ (I3-veľká). Behy, ktoré našli
+BKV, majú na teste \emph{nižší} priemerný Sharpe ako ostatné behy GA, GA+SLSQP, SA+SLSQP a lokálneho
+prehľadávania v štyroch inštanciách z piatich (ladiaca 0,91 oproti 0,99, I2 $-0{,}07$ oproti 0,02, I3 1,76 oproti
+1,84, I3-veľká 1,76 oproti 1,88); vyšší je len v I1 (1,27 oproti 1,25). \textbf{Nájdenie najlepšieho riešenia na
+minulosti teda výsledok v budúcnosti nezlepšuje} -- súvis medzi stĺpcami BKV a Test je slabý a často opačný.
+Dôvod: Sharpe na optimalizačnom období je len odhad budúcej kvality s veľkou chybou a presná optimalizácia
+najviac využije práve jeho náhodnú časť \cite{michaud1989}. Preto v celej správe hodnotíme kvalitu optimalizácie
+(odstup od BKV) a kvalitu investície (výsledok na teste) oddelene.
+
+\subsection{Hodnotenie podľa zmeny hodnoty investície}
+\label{sec:value}
+
+Hodnotenie M3 navrhlo hodnotiť kvalitu jednoduchšie, podľa zmeny hodnoty investície. Ako \emph{hodnotiacu
+mieru na teste} ju uvádzame vždy (ročný výnos a konečná suma, tabuľky~\ref{tab:base} a \ref{tab:return}). Ako
+\emph{cieľovú funkciu} sme ju vyskúšali (\texttt{scripts/experiment\_return.py}): pri držbe bez zmien je konečná
+hodnota portfólia \emph{lineárna} v podieloch, $V(T)/V(0)=\sum_i w_i\,g_i$, kde $g_i$ je rast aktíva $i$ za
+optimalizačné obdobie. Najlepšie prípustné portfólio sa preto dá nájsť presne a bez prehľadávania: 30\,\% do troch
+aktív s najväčším rastom a 5\,\% do štvrtého a piateho (pridanie ďalšieho aktíva by vynútilo presun peňazí
+z lepšieho aktíva do horšieho). Úloha by sa tým zmenila na triviálne zoradenie, metaheuristiky by neboli potrebné
+a portfólio by bolo vždy na hranici pravidiel ($N_\text{eff}=3{,}64$).
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Portfólio s najväčšou konečnou hodnotou na optimalizačnom období (presné riešenie) oproti portfóliu
+s najvyšším Sharpe (SA+SLSQP), 1/N a priemeru náhodných prípustných portfólií. Suma = hodnota z 10\,000\,USD na konci
+obdobia, výnos = ročný výnos (\%), prepad = najväčší prepad (\%). Posledný blok je priemer cez 7 posuvných okien
+so 4-ročným optimalizačným obdobím.}
+\label{tab:return}
+\setlength{\tabcolsep}{4pt}
+\input{tables/m4_return.tex}
+\end{table}
+
+Výsledok (tabuľka~\ref{tab:return}) je poučný. Portfólio s najväčšou konečnou hodnotou tvoria vo všetkých inštanciách
+veľké technologické firmy (AAPL, MSFT, XLK, často AMZN či GOOGL) a na teste v priemere \emph{zarobilo viac}: cez
+7 okien 21,7\,\% ročne a 15\,030\,USD oproti 8,9\,\% a 11\,973\,USD pri najvyššom Sharpe a 14,1\,\% pri 1/N.
+Platí za to takmer dvojnásobným rizikom (najväčší prepad 28\,\% oproti 15\,\%, kolísanie 17--31\,\% ročne) a jeho
+Sharpe na teste je podobný ako pri 1/N (0,95 oproti 0,99). Vysoký výnos je zároveň dôsledkom konkrétneho obdobia --
+technologické firmy rástli takmer celé roky 2010--2025; po obdobiach, keď by rástli najmä iné aktíva, by rovnaké
+pravidlo stavilo na tie. Sharpe ako cieľ sme ponechali, lebo zohľadňuje riziko a robí z úlohy netriviálnu
+kombinatoricko-spojitú optimalizáciu; zmenu hodnoty investície uvádzame ako hlavnú doplnkovú mieru výsledku na teste.
+
 \subsection{Preučenie: posuvné okná, dĺžka obdobia a strop podielu}
 \label{sec:over}
 
@@ -544,8 +597,10 @@ rozdiely medzi nimi sú potom zanedbateľné.
 
 \textbf{Čo to znamená pre investovanie?} Najlepšie portfólio na minulosti nie je najlepšie v budúcnosti. Na posuvných
 oknách optimalizácia Sharpe rovnomerné rozdelenie 1/N v priemere neprekonala; prísnejší strop podielu (20\,\%)
-a dlhšie optimalizačné obdobie výsledok na teste zlepšujú. Kvalitu optimalizácie a kvalitu investície preto treba
-hodnotiť oddelene, ako to robíme v celej správe.
+a dlhšie optimalizačné obdobie výsledok na teste zlepšujú. Behy, ktoré našli najlepšie riešenie, nemajú na teste lepší
+výsledok. Jednoduchšie pravidlo -- maximalizovať konečnú hodnotu investície, čo je pri našej úlohe presne riešiteľné
+zoradením aktív -- by v rokoch 2018--2025 zarobilo viac, ale s takmer dvojnásobným prepadom. Kvalitu optimalizácie
+a kvalitu investície preto treba hodnotiť oddelene, ako to robíme v celej správe.
 
 \textbf{Obmedzenia záverov.}
 \begin{itemize}
@@ -572,7 +627,10 @@ a porovnané (E2); hlavný baseline je priemer náhodných portfólií; diverzif
 vstupné parametre inštancie; vplyv dĺžky obdobia sme merali v M3 a v M4 na 7 posuvných oknách; vplyv zoznamu
 aktív v M3 (len ETF) a v M4 na väčšej inštancii, ktorá obsahuje aj firmy neskôr z rebríčka vypadnuté.
 
-\textbf{Spätná väzba k M3:} \textbf{[DOPLNIŤ podľa hodnotenia M3]}
+\textbf{Spätná väzba k M3:} (1) \emph{ako funguje kríženie} -- doplnený presný postup s príkladom (časť~\ref{sec:methods});
+(2) \emph{aký je súvis medzi nájdením BKV a výsledkom na teste} -- nová analýza všetkých behov (časť~\ref{sec:link}): súvis
+je slabý a často opačný; (3) \emph{hodnotiť podľa zmeny hodnoty investície} -- ročný výnos a konečnú sumu uvádzame pri
+každom výsledku na teste a konečnú hodnotu sme vyskúšali aj ako cieľovú funkciu (časť~\ref{sec:value}).
 
 \textbf{Plán z M3 a čo sme z neho urobili.}
 \begin{itemize}

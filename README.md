@@ -27,6 +27,7 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | ladenie GA+SLSQP (ladiaca) a citlivosť parametrov (I1–I3) | `scripts/tune_m4.py`, `results/m4_tuning.csv`, `results/m4_sensitivity.csv` |
 | finálne porovnanie: 5 metód, 5 inštancií, rozpočty 500–5 000, 30 behov | `scripts/run_final.py`, `results/m4_runs.csv`, `m4_summary.csv`, `m4_tests.csv`, `m4_ranks.csv` |
 | preučenie: 7 posuvných okien x dĺžka obdobia x strop podielu | `scripts/experiment_windows.py`, `results/m4_windows*.csv` |
+| spätná väzba k M3: konečná hodnota investície ako cieľ (presné riešenie) | `scripts/experiment_return.py`, `results/m4_return.csv` |
 
 ## Míľnik 3 – kde čo nájdete
 
@@ -118,6 +119,7 @@ python scripts/tune_m4.py
 python scripts/run_final.py
 python scripts/run_final.py --report
 python scripts/experiment_windows.py
+python scripts/experiment_return.py
 ```
 
 Obdobia aj zoznam aktív sa dajú zadať ako parametre, napr.
