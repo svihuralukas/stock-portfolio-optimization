@@ -1,4 +1,4 @@
-"""Metódy pre míľnik 3: genetický algoritmus a hybrid simulovaného žíhania so SLSQP.
+"""Metódy: genetický algoritmus (aj s doladením podielov SLSQP) a hybrid simulovaného žíhania so SLSQP.
 
 Obe metódy používajú ten istý Evaluator (Sharpe na optimalizačnom období s počítadlom)
 ako baseline, takže ich porovnávame pri rovnakom počte ohodnotení. Výsledkom je vždy
@@ -86,39 +86,72 @@ def _mutate(w, inst, rng):
 
 
 def genetic_algorithm(inst, budget, rng, pop_size=20, tournament=3, p_cross=0.9,
-                      p_mut=0.4, elite=2, trace=None):
+                      p_mut=0.4, elite=2, polish=0.0, maxiter=50, trace=None):
     """Genetický algoritmus s priamou reprezentáciou (vektor podielov) a opravou.
 
     Počiatočná populácia: náhodné prípustné portfóliá (rovnaký generátor ako hlavný baseline).
     Generácia: elita sa prenesie, ostatných vytvorí turnajový výber, kríženie, mutácia a oprava.
-    Koniec po `budget` ohodnoteniach. Každý jedinec je po oprave prípustný.
+    Potomka, ktorý vznikol bez kríženia aj mutácie (nezmenená kópia rodiča), znova neohodnocujeme
+    (doplnené v M4). Koniec po vyčerpaní rozpočtu. Každý jedinec je po oprave prípustný.
+
+    polish > 0 (GA+SLSQP, M4): posledný podiel `polish` z rozpočtu použijeme na doladenie podielov
+    pomocou SLSQP (rovnako ako v hybride SA+SLSQP) – postupne pre množiny aktív najlepších
+    jedincov poslednej populácie, kým nie je rozpočet minutý alebo kým nie sú doladené všetky
+    rôzne množiny; zvyšok rozpočtu potom ostane nevyužitý.
     """
     from .baselines import random_feasible
     f = _Budget(inst, budget, trace)
+    ga_budget = budget - int(round(polish * budget))
     pop = [random_feasible(inst, rng) for _ in range(min(pop_size, budget))]
     fit = np.array([f(w) for w in pop])
-    gens = 0
-    while f.left() > 0:
+    gens = reused = 0
+    while f.count < ga_budget:
+        before = f.count
         order = np.argsort(-fit, kind="stable")
         new = [pop[i] for i in order[:elite]]
         new_fit = list(fit[order[:elite]])
 
         def pick():
             idx = rng.choice(len(pop), size=tournament, replace=False)
-            return pop[idx[np.argmax(fit[idx])]]
+            return idx[np.argmax(fit[idx])]
 
-        while len(new) < pop_size and f.left() > 0:
-            a, b = pick(), pick()
-            child = _crossover(a, b, rng) if rng.random() < p_cross else a.copy()
-            if rng.random() < p_mut:
+        while len(new) < pop_size and f.count < ga_budget:
+            ia, ib = pick(), pick()
+            a, b = pop[ia], pop[ib]
+            crossed = rng.random() < p_cross
+            child = _crossover(a, b, rng) if crossed else a.copy()
+            mutated = rng.random() < p_mut
+            if mutated:
                 child = _mutate(child, inst, rng)
+            if not crossed and not mutated:          # nezmenená kópia rodiča: hodnotu poznáme
+                new.append(child)
+                new_fit.append(fit[ia])
+                reused += 1
+                continue
             child = repair(child, inst, rng=rng)
             new.append(child)
             new_fit.append(f(child))
         pop, fit = new, np.array(new_fit)
         gens += 1
+        if f.count == before:   # celá generácia len z kópií (napr. p_cross = p_mut = 0): niet čo hľadať
+            break
+    polished = 0
+    if polish > 0 and f.left() > 0:
+        sg = SharpeGrad(inst)
+        seen = set()
+        for i in np.argsort(-fit, kind="stable"):
+            if f.left() <= 0:
+                break
+            S = tuple(np.flatnonzero(selected(pop[i])).tolist())
+            if S in seen:
+                continue
+            seen.add(S)
+            w2, f2 = best_weights(list(S), pop[i], inst, f, sg, maxiter)
+            if f2 > -np.inf:
+                polished += 1
     assert not check(f.best_w, inst)
-    return {"w": f.best_w, "f": f.best_f, "evals": f.count, "generations": gens}
+    return {"w": f.best_w, "f": f.best_f, "evals": f.count, "generations": gens,
+            "reused": reused, "polished_sets": polished}
 
 
 # ================================================== hybrid SA + SLSQP (white-box)

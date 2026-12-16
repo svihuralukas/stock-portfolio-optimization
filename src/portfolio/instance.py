@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .universe import ETFS, INSTANCES, STOCKS
+from .universe import (BIG_INSTANCE, ETFS, INSTANCES, STOCKS, firms_until,
+                       ranking_year)
 
 ROOT = Path(__file__).resolve().parents[2]
 PRICES_CSV = ROOT / "data" / "prices.csv"
@@ -101,3 +102,19 @@ def load_instance(name, prices_csv=PRICES_CSV, train_years=None, test_years=None
 
 def load_all(prices_csv=PRICES_CSV):
     return {s[0]: load_instance(s[0], prices_csv) for s in INSTANCES}
+
+
+def load_big(prices_csv=PRICES_CSV):
+    """Väčšia inštancia (M4): obdobia I3, 15 ETF + 22 firiem zo všetkých rebríčkov 2010–2019."""
+    name, train, test = BIG_INSTANCE
+    return make_instance(name, train, test, ETFS + firms_until(train[0] - 1), prices_csv=prices_csv)
+
+
+def load_window(test_years, train_len, prices_csv=PRICES_CSV):
+    """Posuvné okno (M4): optimalizačné obdobie `train_len` rokov tesne pred testovacím.
+
+    Firmy podľa najnovšieho rebríčka zostaveného pred začiatkom optimalizačného obdobia."""
+    train = (test_years[0] - train_len, test_years[0] - 1)
+    assets = ETFS + STOCKS[ranking_year(train[0])]
+    name = f"{test_years[0]}-{test_years[1]}/{train_len}r"
+    return make_instance(name, train, test_years, assets, prices_csv=prices_csv)

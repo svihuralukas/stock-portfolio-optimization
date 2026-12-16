@@ -1,6 +1,7 @@
 # Variant 4A – Výber akcií alebo indexov
 
-Zadanie 2 z predmetu **Moderné prístupy v optimalizácii**, míľnik 3 (prvé experimenty s metódami GA a SA+SLSQP).
+Zadanie 2 z predmetu **Moderné prístupy v optimalizácii**, finálna verzia (míľnik 4).
+Repozitár: https://github.com/svihuralukas/stock-portfolio-optimization
 Tím: Lukáš Švihura, Dominik Keil, Ján Hrbál.
 
 Na začiatku obdobia rozdelíme 10 000 USD medzi 5 až 10 z 30 aktív (15 ETF + 15 najväčších
@@ -14,6 +15,20 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | I1 | 2014–2017 | 2018–2020 | záverečné porovnanie |
 | I2 | 2017–2020 | 2021–2023 | záverečné porovnanie |
 | I3 | 2020–2023 | 2024–2025 | záverečné porovnanie |
+| I3-veľká (M4) | 2020–2023 | 2024–2025 | 37 aktív: 15 ETF + všetky firmy z rebríčkov 2010–2019 |
+| okná (M4) | 2, 3 alebo 4 roky pred testom | 2 roky, začiatok 2018–2024 | preučenie, dĺžka obdobia, strop podielu |
+
+## Míľnik 4 – kde čo nájdete
+
+| čo | súbory |
+|---|---|
+| GA+SLSQP (doladenie podielov), GA bez opakovaného ohodnotenia kópie rodiča | `src/portfolio/methods.py` (`genetic_algorithm`, parameter `polish`), `tests/test_methods.py` |
+| väčšia inštancia a posuvné okná | `src/portfolio/instance.py` (`load_big`, `load_window`), `src/portfolio/universe.py`, `tests/test_instance.py` |
+| ladenie GA+SLSQP (ladiaca) a citlivosť parametrov (I1–I3) | `scripts/tune_m4.py`, `results/m4_tuning.csv`, `results/m4_sensitivity.csv` |
+| finálne porovnanie: 5 metód, 5 inštancií, rozpočty 500–5 000, 30 behov | `scripts/run_final.py`, `results/m4_runs.csv`, `m4_summary.csv`, `m4_tests.csv`, `m4_ranks.csv`, `m4_link.csv` (súvis optimalizácie a testu) |
+| preučenie: 7 posuvných okien x dĺžka obdobia x strop podielu | `scripts/experiment_windows.py`, `results/m4_windows*.csv` |
+| spätná väzba k M3: konečná hodnota investície ako cieľ (presné riešenie) | `scripts/experiment_return.py`, `results/m4_return.csv` |
+| finálna správa: zmeny oproti M3, výsledky, spätná väzba, rozdelenie práce | `report/main.tex`, `report/main.pdf` |
 
 ## Míľnik 3 – kde čo nájdete
 
@@ -24,7 +39,7 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | porovnanie s baseline, viac behov, čas, štatistické testy | `scripts/run_methods.py`, `results/m3_runs.csv`, `m3_summary.csv`, `m3_tests.csv` |
 | strop podielu 30 % vs 20 % | `scripts/experiment_cap.py`, `results/m3_cap.csv` |
 | spätná väzba k M2: dĺžka obdobia a zoznam aktív ako vstupné parametre | `src/portfolio/instance.py` (`load_instance`, `make_instance`), `tests/test_instance.py`, `scripts/experiment_feedback.py`, `results/m3_feedback.csv` |
-| správa: metódy, výsledky, problémy, plán do M4 | `report/main.tex`, `report/main.pdf` (strany 1–3; M2 v prílohe) |
+| správa: metódy, výsledky, problémy, plán do M4 | `report/main.tex` v commite `5ba28c7` |
 
 ## Míľnik 2 – kde čo nájdete
 
@@ -35,7 +50,7 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | baseline | `src/portfolio/baselines.py`, `scripts/run_baselines.py`, `results/baselines.csv` |
 | overenie na príkladoch | `tests/test_model.py`, `scripts/examples.py`, `results/examples.txt` |
 | penalizácia vs. striktné obmedzenia (spätná väzba) | `scripts/experiment_constraints.py`, `results/e1_*.csv`, `results/e2_*.csv` |
-| návrh ďalších metód, správa | `report/main.tex`, `report/main.pdf` (časť 7) |
+| návrh ďalších metód, správa | `report/main.tex` v commite `303056f` |
 
 ## Spustenie
 
@@ -77,7 +92,9 @@ python scripts/tune_methods.py
 
 Míľnik 3 – všetky metódy na všetkých inštanciách, 5 000 a 20 000 ohodnotení, 20 behov
 (`results/m3_*.csv`, tabuľka `report/tables/m3.tex`, grafy `report/figures/m3_*.png`).
-S `--report` len znova vytvorí tabuľky a grafy z uložených výsledkov:
+S `--report` len znova vytvorí tabuľky a grafy z uložených výsledkov. Uložené výsledky GA
+v `results/m3_*.csv` sú z verzie GA pred úpravou v M4 (commit `5ba28c7`); súčasný GA znova
+neohodnocuje nezmenené kópie rodiča, takže `run_methods.py` dá pre GA mierne iné čísla:
 
 ```bash
 python scripts/run_methods.py
@@ -95,6 +112,17 @@ a zoznam aktív len z ETF (`results/m3_feedback.csv`, tabuľka `report/tables/m3
 
 ```bash
 python scripts/experiment_feedback.py
+```
+
+Míľnik 4 – ladenie GA+SLSQP a citlivosť parametrov, finálne porovnanie, posuvné okná a konečná
+hodnota investície ako cieľ. Tabuľky `report/tables/m4_*.tex`, grafy `report/figures/m4_*.png`:
+
+```bash
+python scripts/tune_m4.py
+python scripts/run_final.py
+python scripts/run_final.py --report
+python scripts/experiment_windows.py
+python scripts/experiment_return.py
 ```
 
 Obdobia aj zoznam aktív sa dajú zadať ako parametre, napr.
@@ -127,9 +155,9 @@ src/portfolio/
   model.py       kandidát (vektor podielov), kontrola O1–O5, simulácia, Sharpe, metriky, Evaluator
   repair.py      oprava na prípustné portfólio, dekóder skóre, penalizačné funkcie
   baselines.py   1/N, náhodné prípustné portfóliá, greedy top-k, náhodné a lokálne prehľadávanie
-  methods.py     genetický algoritmus s opravou, hybrid SA+SLSQP (analytický gradient Sharpe)
+  methods.py     genetický algoritmus s opravou (aj GA+SLSQP), hybrid SA+SLSQP (analytický gradient Sharpe)
 scripts/         spúšťacie skripty (dáta, príklady, baseline, experimenty)
 tests/           unit testy modelu a metód
 results/         výstupy experimentov (CSV, príklady v examples.txt)
-report/          správa k míľniku 3 (main.pdf)
+report/          finálna správa (main.pdf)
 ```
