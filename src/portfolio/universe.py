@@ -47,6 +47,33 @@ INSTANCES = [
 ]
 
 
+# --- M4: väčšia inštancia a posuvné okná -------------------------------------------------
+# Väčšia inštancia: obdobia ako I3, ale aktíva = 15 ETF + všetky firmy, ktoré boli v rebríčkoch
+# 2010–2019 (22 firiem, spolu 37 aktív). Všetky rebríčky sú z čias pred začiatkom optimalizačného
+# obdobia (2020), takže zoznam nepoužíva budúce informácie; obsahuje aj firmy, ktoré z rebríčka
+# neskôr vypadli (GE, IBM, KO, ...), čo zmenšuje skreslenie výberom víťazov.
+BIG_INSTANCE = ("I3-veľká", (2020, 2023), (2024, 2025))
+
+# Posuvné okná: testovacie obdobie 2 roky, začiatok 2018–2024; optimalizačné obdobie 2, 3 alebo
+# 4 roky tesne pred ním. Testy začínajú až v roku 2018, teda po všetkých dátach ladiacej inštancie.
+WINDOW_TESTS = [(y, min(y + 1, 2025)) for y in range(2018, 2025)]
+TRAIN_LENGTHS = (2, 3, 4)
+
+
+def ranking_year(train_start):
+    """Najnovší rebríček firiem zostavený pred začiatkom optimalizačného obdobia."""
+    return max(y for y in STOCKS if y <= train_start - 1)
+
+
+def firms_until(year):
+    """Všetky firmy, ktoré boli v niektorom rebríčku do roku `year` vrátane (bez duplicít)."""
+    out = []
+    for y in sorted(STOCKS):
+        if y <= year:
+            out += [t for t in STOCKS[y] if t not in out]
+    return out
+
+
 def all_tickers():
     tickers = list(ETFS)
     for lst in STOCKS.values():

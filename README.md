@@ -1,6 +1,7 @@
 # Variant 4A – Výber akcií alebo indexov
 
-Zadanie 2 z predmetu **Moderné prístupy v optimalizácii**, míľnik 3 (prvé experimenty s metódami GA a SA+SLSQP).
+Zadanie 2 z predmetu **Moderné prístupy v optimalizácii**, finálna verzia (míľnik 4).
+Repozitár: https://github.com/svihuralukas/stock-portfolio-optimization
 Tím: Lukáš Švihura, Dominik Keil, Ján Hrbál.
 
 Na začiatku obdobia rozdelíme 10 000 USD medzi 5 až 10 z 30 aktív (15 ETF + 15 najväčších
@@ -14,6 +15,18 @@ testovacom období (3 roky, resp. 2 roky pri I3).
 | I1 | 2014–2017 | 2018–2020 | záverečné porovnanie |
 | I2 | 2017–2020 | 2021–2023 | záverečné porovnanie |
 | I3 | 2020–2023 | 2024–2025 | záverečné porovnanie |
+| I3-veľká (M4) | 2020–2023 | 2024–2025 | 37 aktív: 15 ETF + všetky firmy z rebríčkov 2010–2019 |
+| okná (M4) | 2, 3 alebo 4 roky pred testom | 2 roky, začiatok 2018–2024 | preučenie, dĺžka obdobia, strop podielu |
+
+## Míľnik 4 – kde čo nájdete
+
+| čo | súbory |
+|---|---|
+| GA+SLSQP (doladenie podielov), GA bez opakovaného ohodnotenia kópie rodiča | `src/portfolio/methods.py` (`genetic_algorithm`, parameter `polish`), `tests/test_methods.py` |
+| väčšia inštancia a posuvné okná | `src/portfolio/instance.py` (`load_big`, `load_window`), `src/portfolio/universe.py`, `tests/test_instance.py` |
+| ladenie GA+SLSQP (ladiaca) a citlivosť parametrov (I1–I3) | `scripts/tune_m4.py`, `results/m4_tuning.csv`, `results/m4_sensitivity.csv` |
+| finálne porovnanie: 5 metód, 5 inštancií, rozpočty 500–5 000, 30 behov | `scripts/run_final.py`, `results/m4_runs.csv`, `m4_summary.csv`, `m4_tests.csv`, `m4_ranks.csv` |
+| preučenie: 7 posuvných okien x dĺžka obdobia x strop podielu | `scripts/experiment_windows.py`, `results/m4_windows*.csv` |
 
 ## Míľnik 3 – kde čo nájdete
 
@@ -95,6 +108,16 @@ a zoznam aktív len z ETF (`results/m3_feedback.csv`, tabuľka `report/tables/m3
 
 ```bash
 python scripts/experiment_feedback.py
+```
+
+Míľnik 4 – ladenie GA+SLSQP a citlivosť parametrov (~1 min), finálne porovnanie (~10 min na 2 jadrách)
+a posuvné okná (~1–2 min). Tabuľky `report/tables/m4_*.tex`, grafy `report/figures/m4_*.png`:
+
+```bash
+python scripts/tune_m4.py
+python scripts/run_final.py
+python scripts/run_final.py --report
+python scripts/experiment_windows.py
 ```
 
 Obdobia aj zoznam aktív sa dajú zadať ako parametre, napr.
